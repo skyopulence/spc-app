@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -92,7 +93,6 @@ fun AuthScreen(
 
     var isGoogleLoading by remember { mutableStateOf(false) }
     var isWebsiteLoading by remember { mutableStateOf(false) }
-    var showWebsiteLoginForm by remember { mutableStateOf(false) }
     var memberEmail by remember { mutableStateOf("") }
     var memberPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -100,7 +100,7 @@ fun AuthScreen(
     var verifiedBannerMessage by remember {
         mutableStateOf(
             SpcPendingWebsiteSession.peek()?.let { m ->
-                "Verified SPC Member ${m.displayName} (ID: ${m.membershipId}). Tap 'Sign in with Google' to finish syncing."
+                "Verified SPC Member ${m.displayName} (ID: ${m.membershipId}). Opening your live dashboard..."
             }
         )
     }
@@ -151,6 +151,7 @@ fun AuthScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -182,7 +183,7 @@ fun AuthScreen(
                 border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.5f))
             ) {
                 Text(
-                    text = "SKYPROSPERITYCLUB.COM • LIVE SYNC",
+                    text = "SKY PROSPERITY CLUB • LIVE SYNC",
                     style = MaterialTheme.typography.labelSmall,
                     color = WarmGoldGlow,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -192,7 +193,7 @@ fun AuthScreen(
             Spacer(Modifier.height(12.dp))
 
             Text(
-                text = "SKY Prosperity Club",
+                text = "SKY Copilot",
                 style = MaterialTheme.typography.displaySmall,
                 color = PureWhite,
                 textAlign = TextAlign.Center
@@ -240,27 +241,170 @@ fun AuthScreen(
                 Spacer(Modifier.height(14.dp))
             }
 
-            if (errorMessage != null) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF450A0A),
-                    border = BorderStroke(1.dp, Color(0xFFF87171)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 520.dp)
+            // Primary skyprosperityclub.com Member Login Card (opens live Member Dashboard immediately)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = ImperialNavy.copy(alpha = 0.92f),
+                border = BorderStroke(1.2.dp, ChampagneGold.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.VerifiedUser,
+                            contentDescription = null,
+                            tint = ChampagneGold,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "skyprosperityclub.com Member Login",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = WarmGoldGlow,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
-                        text = errorMessage!!,
+                        text = "Sign in with your SPC email and password to open your live dashboard, digital card, balance, travel payments, and full records.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFFECACA),
-                        modifier = Modifier.padding(14.dp)
+                        color = Color(0xFFCBD5E1)
                     )
+
+                    val darkFieldColors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ChampagneGold,
+                        unfocusedBorderColor = Color(0xFF476289),
+                        focusedTextColor = PureWhite,
+                        unfocusedTextColor = PureWhite,
+                        focusedLabelColor = WarmGoldGlow,
+                        unfocusedLabelColor = Color(0xFF9FB2CC),
+                        cursorColor = ChampagneGold
+                    )
+
+                    OutlinedTextField(
+                        value = memberEmail,
+                        onValueChange = { if (it.length <= 120) memberEmail = it },
+                        label = { Text("SPC Registered Email") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Email, contentDescription = null, tint = ChampagneGold)
+                        },
+                        singleLine = true,
+                        colors = darkFieldColors,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("website_login_identifier_input")
+                    )
+
+                    OutlinedTextField(
+                        value = memberPassword,
+                        onValueChange = { if (it.length <= 128) memberPassword = it },
+                        label = { Text("SPC Website Password") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Lock, contentDescription = null, tint = ChampagneGold)
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                                    tint = Color(0xFF9FB2CC)
+                                )
+                            }
+                        },
+                        visualTransformation = if (passwordVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        singleLine = true,
+                        colors = darkFieldColors,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("website_login_password_input")
+                    )
+
+                    if (errorMessage != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFF450A0A),
+                            border = BorderStroke(1.dp, Color(0xFFF87171)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = errorMessage!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFFECACA),
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            errorMessage = null
+                            verifiedBannerMessage = null
+                            isWebsiteLoading = true
+                            scope.launch {
+                                val result = onWebsiteMemberLogin(
+                                    memberEmail.trim(),
+                                    memberPassword
+                                )
+                                isWebsiteLoading = false
+                                result.fold(
+                                    onSuccess = {
+                                        memberPassword = ""
+                                        onAuthSuccess()
+                                    },
+                                    onFailure = { err ->
+                                        if (err is SpcSyncException.WebsiteVerifiedNeedsGoogleSignIn) {
+                                            memberPassword = ""
+                                            verifiedBannerMessage = err.message
+                                        } else {
+                                            errorMessage = err.localizedMessage
+                                                ?: "Could not verify skyprosperityclub.com credentials."
+                                        }
+                                    }
+                                )
+                            }
+                        },
+                        enabled = !isBusy && memberEmail.trim().contains("@") && memberPassword.length >= 3,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ChampagneGold,
+                            contentColor = MidnightObsidian
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("website_login_submit_button")
+                    ) {
+                        if (isWebsiteLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = MidnightObsidian,
+                                strokeWidth = 2.5.dp
+                            )
+                        } else {
+                            Text(
+                                text = "Sign In & Open Member Dashboard",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
-                Spacer(Modifier.height(14.dp))
             }
 
-            // Primary Google Sign-In
-            Button(
+            Spacer(Modifier.height(14.dp))
+
+            // Secondary Google Sign-In (for Cloud Global Chat & Firestore Backup)
+            OutlinedButton(
                 onClick = {
                     errorMessage = null
                     isGoogleLoading = true
@@ -283,20 +427,18 @@ fun AuthScreen(
                 },
                 enabled = !isBusy,
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ChampagneGold,
-                    contentColor = MidnightObsidian
-                ),
+                border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.7f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = WarmGoldGlow),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
-                    .height(56.dp)
+                    .height(52.dp)
                     .testTag("google_sign_in_button")
             ) {
                 if (isGoogleLoading) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = MidnightObsidian,
+                        modifier = Modifier.size(20.dp),
+                        color = WarmGoldGlow,
                         strokeWidth = 2.5.dp
                     )
                 } else {
@@ -307,185 +449,10 @@ fun AuthScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = if (verifiedBannerMessage != null) {
-                            "Continue with Google to Finish Sync"
-                        } else {
-                            "Sign in with Google"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        text = "Sign in with Google (Cloud Sync & Chat)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
                     )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = {
-                    errorMessage = null
-                    showWebsiteLoginForm = !showWebsiteLoginForm
-                },
-                enabled = !isBusy,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.7f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = WarmGoldGlow),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .height(52.dp)
-                    .testTag("toggle_website_member_login_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.VerifiedUser,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (showWebsiteLoginForm) {
-                        "Hide SPC Website Login"
-                    } else {
-                        "Verify Existing skyprosperityclub.com Login"
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            if (showWebsiteLoginForm) {
-                Spacer(Modifier.height(14.dp))
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = ImperialNavy.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 520.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "Existing skyprosperityclub.com Member Login",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = WarmGoldGlow
-                        )
-                        Text(
-                            text = "Verifies directly against skyprosperityclub.com (/api/account/login & /api/member) to retrieve your existing Membership ID, digital card, and travel payments.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFCBD5E1)
-                        )
-
-                        val darkFieldColors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ChampagneGold,
-                            unfocusedBorderColor = Color(0xFF476289),
-                            focusedTextColor = PureWhite,
-                            unfocusedTextColor = PureWhite,
-                            focusedLabelColor = WarmGoldGlow,
-                            unfocusedLabelColor = Color(0xFF9FB2CC),
-                            cursorColor = ChampagneGold
-                        )
-
-                        OutlinedTextField(
-                            value = memberEmail,
-                            onValueChange = { if (it.length <= 120) memberEmail = it },
-                            label = { Text("SPC Registered Email") },
-                            leadingIcon = {
-                                Icon(Icons.Default.Email, contentDescription = null, tint = ChampagneGold)
-                            },
-                            singleLine = true,
-                            colors = darkFieldColors,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("website_login_identifier_input")
-                        )
-
-                        OutlinedTextField(
-                            value = memberPassword,
-                            onValueChange = { if (it.length <= 128) memberPassword = it },
-                            label = { Text("SPC Website Password") },
-                            leadingIcon = {
-                                Icon(Icons.Default.Lock, contentDescription = null, tint = ChampagneGold)
-                            },
-                            trailingIcon = {
-                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                    Icon(
-                                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                        tint = Color(0xFF9FB2CC)
-                                    )
-                                }
-                            },
-                            visualTransformation = if (passwordVisible) {
-                                VisualTransformation.None
-                            } else {
-                                PasswordVisualTransformation()
-                            },
-                            singleLine = true,
-                            colors = darkFieldColors,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("website_login_password_input")
-                        )
-
-                        Button(
-                            onClick = {
-                                errorMessage = null
-                                verifiedBannerMessage = null
-                                isWebsiteLoading = true
-                                scope.launch {
-                                    val result = onWebsiteMemberLogin(
-                                        memberEmail.trim(),
-                                        memberPassword
-                                    )
-                                    isWebsiteLoading = false
-                                    result.fold(
-                                        onSuccess = {
-                                            memberPassword = ""
-                                            onAuthSuccess()
-                                        },
-                                        onFailure = { err ->
-                                            if (err is SpcSyncException.WebsiteVerifiedNeedsGoogleSignIn) {
-                                                memberPassword = ""
-                                                showWebsiteLoginForm = false
-                                                verifiedBannerMessage = err.message
-                                            } else {
-                                                errorMessage = err.localizedMessage
-                                                    ?: "Could not verify skyprosperityclub.com credentials."
-                                            }
-                                        }
-                                    )
-                                }
-                            },
-                            enabled = !isBusy && memberEmail.trim().contains("@") && memberPassword.length >= 3,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ChampagneGold,
-                                contentColor = MidnightObsidian
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("website_login_submit_button")
-                        ) {
-                            if (isWebsiteLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = MidnightObsidian,
-                                    strokeWidth = 2.5.dp
-                                )
-                            } else {
-                                Text(
-                                    text = "Verify SPC Website Account",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
                 }
             }
 

@@ -5,6 +5,9 @@ import com.example.BuildConfig
 import com.squareup.moshi.Json
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -39,11 +42,19 @@ data class SpcAccountRegisterRequest(
 
 @Keep
 data class SpcOkResponse(
-    @Json(name = "ok") val ok: Boolean = false,
+    @Json(name = "ok") val ok: Any? = null,
     @Json(name = "error") val error: String? = null,
     // Optional future staged Firebase bridge field (supported automatically when enabled on server)
     @Json(name = "firebaseCustomToken") val firebaseCustomToken: String? = null
-)
+) {
+    val isOk: Boolean
+        get() = when (ok) {
+            is Boolean -> ok
+            is Number -> ok.toInt() != 0
+            is String -> ok.equals("true", ignoreCase = true) || ok == "1"
+            else -> false
+        }
+}
 
 @Keep
 data class SpcErrorResponse(
@@ -68,17 +79,36 @@ data class SpcV90TravelPaymentDto(
     @Json(name = "booking_ref") val bookingRef: String? = null
 )
 
+/**
+ * Full published SKY Holistic Lifestyle (v90) GET /api/member dashboard response.
+ * Every field uses nullable `Any?` so backend variations (null, 0/1 booleans, strings vs numbers,
+ * objects vs arrays) never cause Moshi JsonDataException failures during login.
+ */
 @Keep
 data class SpcV90MemberDashboardResponse(
-    @Json(name = "me") val me: Map<String, Any?>? = null,
-    @Json(name = "card") val card: SpcV90CardDto? = null,
-    @Json(name = "travelPayments") val travelPayments: List<SpcV90TravelPaymentDto>? = null,
-    @Json(name = "authenticatorActive") val authenticatorActive: Boolean = false,
-    @Json(name = "localLogin") val localLogin: Boolean? = null,
+    @Json(name = "me") val me: Any? = null,
+    @Json(name = "card") val card: Any? = null,
+    @Json(name = "travelPayments") val travelPayments: Any? = null,
+    @Json(name = "authenticatorActive") val authenticatorActive: Any? = null,
+    @Json(name = "localLogin") val localLogin: Any? = null,
+    @Json(name = "admin") val admin: Any? = null,
     @Json(name = "balance") val balance: Any? = null,
-    @Json(name = "error") val error: String? = null,
+    @Json(name = "wallet") val wallet: Any? = null,
+    @Json(name = "deposits") val deposits: Any? = null,
+    @Json(name = "withdrawals") val withdrawals: Any? = null,
+    @Json(name = "commissions") val commissions: Any? = null,
+    @Json(name = "inrCommissions") val inrCommissions: Any? = null,
+    @Json(name = "uplines") val uplines: Any? = null,
+    @Json(name = "tree") val tree: Any? = null,
+    @Json(name = "ledger") val ledger: Any? = null,
+    @Json(name = "promos") val promos: Any? = null,
+    @Json(name = "papers") val papers: Any? = null,
+    @Json(name = "months") val months: Any? = null,
+    @Json(name = "depositTerms") val depositTerms: Any? = null,
+    @Json(name = "depositTermsVersion") val depositTermsVersion: Any? = null,
+    @Json(name = "error") val error: Any? = null,
     // Optional future staged Firebase bridge field
-    @Json(name = "firebaseCustomToken") val firebaseCustomToken: String? = null
+    @Json(name = "firebaseCustomToken") val firebaseCustomToken: Any? = null
 )
 
 // --- NORMALIZED INTERNAL SYNC MODELS (MAPPED FROM LIVE v90 API) ---
@@ -119,10 +149,53 @@ data class SpcRemoteMemberDto(
 )
 
 @Keep
+data class SpcMemberRecordItem(
+    val id: String,
+    val category: String,
+    val title: String,
+    val subtitle: String = "",
+    val amountText: String = "",
+    val statusText: String = "",
+    val dateText: String = "",
+    val details: List<Pair<String, String>> = emptyList()
+)
+
+/**
+ * Full live member dashboard snapshot parsed directly from `GET /api/member` on skyprosperityclub.com.
+ */
+@Keep
+data class SpcLiveDashboardSnapshot(
+    val member: SpcRemoteMemberDto,
+    val email: String = "",
+    val mobile: String = "",
+    val sponsor: String = "",
+    val referralCode: String = "",
+    val cardPhotoDataUrl: String = "",
+    val balanceDisplay: String = "$0.00",
+    val walletSummary: List<Pair<String, String>> = emptyList(),
+    val memberDetails: List<Pair<String, String>> = emptyList(),
+    val travelPayments: List<SpcMemberRecordItem> = emptyList(),
+    val deposits: List<SpcMemberRecordItem> = emptyList(),
+    val commissions: List<SpcMemberRecordItem> = emptyList(),
+    val inrCommissions: List<SpcMemberRecordItem> = emptyList(),
+    val withdrawals: List<SpcMemberRecordItem> = emptyList(),
+    val ledger: List<SpcMemberRecordItem> = emptyList(),
+    val uplines: List<SpcMemberRecordItem> = emptyList(),
+    val teamMembers: List<SpcMemberRecordItem> = emptyList(),
+    val promos: List<SpcMemberRecordItem> = emptyList(),
+    val isAdmin: Boolean = false,
+    val lastSyncedAtMillis: Long = System.currentTimeMillis()
+) {
+    val allFinancialRecords: List<SpcMemberRecordItem>
+        get() = travelPayments + deposits + commissions + inrCommissions + withdrawals + ledger
+}
+
+@Keep
 data class SpcAuthResponse(
     val firebaseCustomToken: String? = null,
     val existingMember: Boolean = true,
-    val member: SpcRemoteMemberDto
+    val member: SpcRemoteMemberDto,
+    val dashboardSnapshot: SpcLiveDashboardSnapshot? = null
 )
 
 /**
@@ -215,6 +288,25 @@ object SpcPendingWebsiteSession {
 
     fun clear() {
         pendingMember = null
+    }
+}
+
+/**
+ * Reactive in-memory store holding the authenticated member's full live `GET /api/member`
+ * dashboard snapshot from https://skyprosperityclub.com. Cleared on logout.
+ */
+object SpcLiveSessionStore {
+    private val _snapshot = MutableStateFlow<SpcLiveDashboardSnapshot?>(null)
+    val snapshot: StateFlow<SpcLiveDashboardSnapshot?> = _snapshot.asStateFlow()
+
+    fun update(dashboardSnapshot: SpcLiveDashboardSnapshot) {
+        _snapshot.value = dashboardSnapshot
+    }
+
+    fun current(): SpcLiveDashboardSnapshot? = _snapshot.value
+
+    fun clear() {
+        _snapshot.value = null
     }
 }
 

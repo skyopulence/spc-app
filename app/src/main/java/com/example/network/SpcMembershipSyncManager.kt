@@ -24,8 +24,8 @@ sealed class SpcSyncException(message: String, cause: Throwable? = null) : Excep
 
     /**
      * Returned on AuthScreen when skyprosperityclub.com v90 verified the member's cookie session
-     * and loaded their authoritative profile, and now needs Google Sign-In to complete Firebase sync
-     * (because the staged Firebase custom-token bridge is not yet active on the published site).
+     * and loaded their full live dashboard snapshot (allowing immediate entry into the Live
+     * Website Member Dashboard and optional one-tap Google Cloud Sync).
      */
     class WebsiteVerifiedNeedsGoogleSignIn(
         val verifiedMember: SpcRemoteMemberDto,
@@ -54,6 +54,20 @@ interface SpcMembershipRemoteClient {
         fallbackLanguageCode: String = "en",
         fallbackTrack: String = "hospitality"
     ): SpcRemoteMemberDto
+
+    suspend fun fetchCurrentLiveDashboardSnapshot(
+        fallbackCountryCode: String = "IN",
+        fallbackLanguageCode: String = "en",
+        fallbackTrack: String = "hospitality"
+    ): SpcLiveDashboardSnapshot {
+        val member = fetchCurrentMemberDashboard(
+            fallbackCountryCode = fallbackCountryCode,
+            fallbackLanguageCode = fallbackLanguageCode,
+            fallbackTrack = fallbackTrack
+        )
+        return SpcLiveSessionStore.current()?.takeIf { it.member.membershipId == member.membershipId }
+            ?: SpcLiveDashboardSnapshot(member = member)
+    }
 
     suspend fun logoutWebsiteSession()
 }
@@ -97,7 +111,8 @@ class FirebaseAuthBridgeImpl(
  * Real Retrofit client speaking directly to published skyprosperityclub.com v90 endpoints:
  * - POST /api/account/login -> __Host-sky_member session cookie
  * - POST /api/account/register -> __Host-sky_member session cookie
- * - GET  /api/member -> live member record, digital membership card & travelPayments
+ * - GET  /api/member -> full live member record, digital membership card, balance, wallet,
+ *   deposits, commissions, withdrawals, ledger, uplines, tree, promos & travelPayments
  * - POST /api/account/logout -> clears session cookie
  */
 class RetrofitSpcMembershipClient(
@@ -109,7 +124,7 @@ class RetrofitSpcMembershipClient(
         val loginRes = executeCall("member login") {
             service.loginAccount(SpcAccountLoginRequest(email = email, password = password))
         }
-        if (!loginRes.ok) {
+        if (!loginRes.isOk) {
             throw SpcSyncException.Unauthorized(
                 loginRes.error ?: "Invalid email or password on skyprosperityclub.com."
             )
@@ -118,17 +133,20 @@ class RetrofitSpcMembershipClient(
         val dashboard = executeCall("member dashboard fetch") {
             service.getMemberDashboard()
         }
-        val member = SpcV90DashboardMapper.toRemoteMember(
+        val snapshot = SpcV90DashboardMapper.toLiveDashboardSnapshot(
             dashboard = dashboard,
             fallbackEmail = email
         )
+        SpcLiveSessionStore.update(snapshot)
+
         val customToken = loginRes.firebaseCustomToken?.takeIf { it.isNotBlank() }
-            ?: dashboard.firebaseCustomToken?.takeIf { it.isNotBlank() }
+            ?: (dashboard.firebaseCustomToken as? String)?.takeIf { it.isNotBlank() }
 
         return SpcAuthResponse(
             firebaseCustomToken = customToken,
             existingMember = true,
-            member = member
+            member = snapshot.member,
+            dashboardSnapshot = snapshot
         )
     }
 
@@ -153,7 +171,7 @@ class RetrofitSpcMembershipClient(
                 )
             )
         }
-        if (!registerRes.ok) {
+        if (!registerRes.isOk) {
             throw SpcSyncException.InvalidData(
                 registerRes.error ?: "Registration was not accepted by skyprosperityclub.com."
             )
@@ -162,7 +180,7 @@ class RetrofitSpcMembershipClient(
         val dashboard = executeCall("new member dashboard fetch") {
             service.getMemberDashboard()
         }
-        val member = SpcV90DashboardMapper.toRemoteMember(
+        val snapshot = SpcV90DashboardMapper.toLiveDashboardSnapshot(
             dashboard = dashboard,
             fallbackEmail = email,
             fallbackDisplayName = name,
@@ -170,13 +188,16 @@ class RetrofitSpcMembershipClient(
             fallbackLanguageCode = preferredLanguageCode,
             fallbackTrack = preferredTrack
         )
+        SpcLiveSessionStore.update(snapshot)
+
         val customToken = registerRes.firebaseCustomToken?.takeIf { it.isNotBlank() }
-            ?: dashboard.firebaseCustomToken?.takeIf { it.isNotBlank() }
+            ?: (dashboard.firebaseCustomToken as? String)?.takeIf { it.isNotBlank() }
 
         return SpcAuthResponse(
             firebaseCustomToken = customToken,
             existingMember = false,
-            member = member
+            member = snapshot.member,
+            dashboardSnapshot = snapshot
         )
     }
 
@@ -185,20 +206,34 @@ class RetrofitSpcMembershipClient(
         fallbackLanguageCode: String,
         fallbackTrack: String
     ): SpcRemoteMemberDto {
+        return fetchCurrentLiveDashboardSnapshot(
+            fallbackCountryCode = fallbackCountryCode,
+            fallbackLanguageCode = fallbackLanguageCode,
+            fallbackTrack = fallbackTrack
+        ).member
+    }
+
+    override suspend fun fetchCurrentLiveDashboardSnapshot(
+        fallbackCountryCode: String,
+        fallbackLanguageCode: String,
+        fallbackTrack: String
+    ): SpcLiveDashboardSnapshot {
         if (!cookieJar.hasActiveSessionCookie()) {
             throw SpcSyncException.Unauthorized(
-                "Your skyprosperityclub.com website session expired. Tap 'Re-verify Website Session' to sign in and sync your latest card and travel payments."
+                "Your skyprosperityclub.com website session expired. Sign in again to refresh your live records."
             )
         }
         val dashboard = executeCall("member sync") {
             service.getMemberDashboard()
         }
-        return SpcV90DashboardMapper.toRemoteMember(
+        val snapshot = SpcV90DashboardMapper.toLiveDashboardSnapshot(
             dashboard = dashboard,
             fallbackCountryCode = fallbackCountryCode,
             fallbackLanguageCode = fallbackLanguageCode,
             fallbackTrack = fallbackTrack
         )
+        SpcLiveSessionStore.update(snapshot)
+        return snapshot
     }
 
     override suspend fun logoutWebsiteSession() {
@@ -210,6 +245,7 @@ class RetrofitSpcMembershipClient(
             // Always clear local cookie jar even if network logout fails
         } finally {
             cookieJar.clear()
+            SpcLiveSessionStore.clear()
         }
     }
 
@@ -276,202 +312,8 @@ class RetrofitSpcMembershipClient(
 }
 
 /**
- * Pure mapper converting published skyprosperityclub.com v90 `GET /api/member` JSON into
- * our authoritative normalized member, digital card, and travel payment/booking records.
- */
-object SpcV90DashboardMapper {
-
-    fun toRemoteMember(
-        dashboard: SpcV90MemberDashboardResponse,
-        fallbackEmail: String = "",
-        fallbackDisplayName: String = "",
-        fallbackCountryCode: String = "IN",
-        fallbackLanguageCode: String = "en",
-        fallbackTrack: String = "hospitality"
-    ): SpcRemoteMemberDto {
-        val me = dashboard.me
-            ?: throw SpcSyncException.InvalidData(
-                dashboard.error
-                    ?: "No active SPC member record was returned by skyprosperityclub.com for this account."
-            )
-
-        val card = dashboard.card
-        val rawCardNumber = formatIdValue(card?.number)
-
-        // Extract deterministic authoritative Membership ID from `me` or `card.number` (NEVER mint a random ID)
-        val rawIdCandidate = listOfNotNull(
-            formatIdValue(me["membershipId"]),
-            formatIdValue(me["membership_id"]),
-            formatIdValue(me["memberId"]),
-            formatIdValue(me["member_id"]),
-            formatIdValue(me["memberCode"]),
-            formatIdValue(me["member_code"]),
-            formatIdValue(me["referralCode"]),
-            formatIdValue(me["referral_code"]),
-            formatIdValue(me["code"]),
-            rawCardNumber.takeIf { it.isNotBlank() },
-            formatIdValue(me["id"])
-        ).firstOrNull { it.isNotBlank() }
-            ?: throw SpcSyncException.InvalidData(
-                "skyprosperityclub.com did not return a Membership ID or card number for this account."
-            )
-
-        val normalizedMembershipId = normalizeMembershipId(rawIdCandidate)
-
-        val displayName = listOfNotNull(
-            card?.name?.trim()?.takeIf { it.length >= 2 },
-            formatTextValue(me["name"]).takeIf { it.length >= 2 },
-            formatTextValue(me["fullName"]).takeIf { it.length >= 2 },
-            fallbackDisplayName.trim().takeIf { it.length >= 2 },
-            formatTextValue(me["email"]).substringBefore("@").takeIf { it.length >= 2 },
-            fallbackEmail.substringBefore("@").takeIf { it.length >= 2 }
-        ).firstOrNull() ?: "SPC Member"
-
-        val resolvedCountry = resolveCountryFromWebsite(
-            rawCountry = card?.country ?: formatTextValue(me["country"]),
-            fallbackCode = fallbackCountryCode
-        )
-
-        val rawLang = formatTextValue(me["nativeLanguageCode"])
-            .ifBlank { formatTextValue(me["language"]) }
-            .ifBlank { fallbackLanguageCode }
-            .ifBlank { resolvedCountry.defaultLanguageCode }
-        val resolvedLang = CountryLanguageCatalog.findLanguageByCode(rawLang)
-
-        val rawTier = formatTextValue(me["membershipTier"])
-            .ifBlank { formatTextValue(me["tier"]) }
-            .ifBlank { formatTextValue(me["rank"]) }
-        val tier = SpcMembershipSyncManager.normalizeTier(rawTier)
-
-        val rawStatus = formatTextValue(me["membershipStatus"])
-            .ifBlank { formatTextValue(me["status"]) }
-            .ifBlank { if (card != null) "active" else "active" }
-        val status = SpcMembershipSyncManager.normalizeMembershipStatus(rawStatus)
-
-        val normalizedCard = if (card != null || rawCardNumber.isNotBlank()) {
-            SpcRemoteCardDto(
-                cardNumber = rawCardNumber.ifBlank { normalizedMembershipId },
-                validThru = formatTextValue(me["validThru"]).ifBlank { "ACTIVE MEMBER" },
-                status = status,
-                tier = tier
-            )
-        } else {
-            null
-        }
-
-        val mappedBookings = dashboard.travelPayments.orEmpty().mapIndexedNotNull { idx, payment ->
-            mapTravelPaymentToBooking(payment, idx)
-        }
-
-        return SpcRemoteMemberDto(
-            membershipId = normalizedMembershipId,
-            displayName = displayName.take(60),
-            countryCode = resolvedCountry.code,
-            nativeLanguageCode = resolvedLang.code,
-            interestTrack = InterestTrack.fromKey(
-                formatTextValue(me["interestTrack"]).ifBlank { fallbackTrack }
-            ).key,
-            membershipTier = tier,
-            membershipStatus = status,
-            authenticatorActive = dashboard.authenticatorActive,
-            membershipCard = normalizedCard,
-            travelBookings = mappedBookings
-        )
-    }
-
-    private fun mapTravelPaymentToBooking(
-        payment: SpcV90TravelPaymentDto,
-        index: Int
-    ): SpcRemoteBookingDto? {
-        val rawTx = payment.tx?.trim().orEmpty()
-        val rawPkg = payment.packageName?.trim().orEmpty()
-        if (rawTx.isBlank() && rawPkg.isBlank()) return null
-
-        val safeTxId = rawTx.replace(Regex("[^a-zA-Z0-9_\\-]"), "").take(36)
-        val bookingId = if (safeTxId.isNotBlank()) "tp_$safeTxId" else "tp_pkg_${index + 1}"
-        val bookingCode = payment.bookingRef?.trim()?.take(40)?.takeIf { it.length >= 2 }
-            ?: if (rawTx.isNotBlank()) "TX-${rawTx.take(12)}" else "SPC-PKG-${index + 1}"
-
-        val isConfirmed = (payment.received ?: 0) == 1
-        val amountText = payment.amount?.let {
-            if (it % 1.0 == 0.0) "${it.toLong()} USDT" else "$it USDT"
-        } ?: "USDT Package"
-
-        val createdStr = formatTextValue(payment.created).take(32).ifBlank {
-            if (isConfirmed) "Confirmed" else "Submitted"
-        }
-
-        val destination = rawPkg.ifBlank { "SPC Global Travel Package" }.take(100)
-        val resortName = if (isConfirmed) {
-            "SKY Prosperity Club • Confirmed Travel Package"
-        } else {
-            "SKY Prosperity Club • Awaiting Payment Verification"
-        }
-
-        val notes = buildString {
-            append("Amount: $amountText")
-            if (rawTx.isNotBlank()) append(" • Tx: ${rawTx.take(20)}")
-            if (isConfirmed) append(" • Verified on skyprosperityclub.com")
-            else append(" • Pending confirmation")
-        }.take(500)
-
-        return SpcRemoteBookingDto(
-            bookingId = bookingId.take(64),
-            bookingCode = bookingCode,
-            destination = destination,
-            resortName = resortName,
-            checkInDate = createdStr.padEnd(4, ' ').trim().ifBlank { "Active" }.let {
-                if (it.length < 4) "Plan" else it
-            },
-            checkOutDate = if (isConfirmed) "Verified" else "Pending",
-            status = if (isConfirmed) "confirmed" else "pending",
-            guestCount = 1,
-            itineraryNotes = notes
-        )
-    }
-
-    private fun resolveCountryFromWebsite(rawCountry: String?, fallbackCode: String): CountryOption {
-        val clean = rawCountry?.trim().orEmpty()
-        if (clean.isEmpty()) return CountryLanguageCatalog.findCountryByCode(fallbackCode)
-        // Match by ISO code first
-        CountryLanguageCatalog.countries.firstOrNull {
-            it.code.equals(clean, ignoreCase = true)
-        }?.let { return it }
-        // Match by country display name (e.g., "India", "Vietnam", "United Arab Emirates")
-        CountryLanguageCatalog.countries.firstOrNull {
-            it.name.equals(clean, ignoreCase = true) ||
-                it.name.contains(clean, ignoreCase = true)
-        }?.let { return it }
-        return CountryLanguageCatalog.findCountryByCode(fallbackCode)
-    }
-
-    fun normalizeMembershipId(raw: String): String {
-        val sanitized = raw.trim().replace(Regex("[^a-zA-Z0-9_\\-]"), "-")
-            .replace(Regex("-+"), "-")
-            .trim('-')
-        val withPrefix = if (sanitized.length < 4) "SPC-$sanitized" else sanitized
-        return withPrefix.take(64)
-    }
-
-    private fun formatIdValue(value: Any?): String = when (value) {
-        null -> ""
-        is String -> value.trim()
-        is Double -> if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
-        is Number -> value.toString()
-        else -> value.toString().trim()
-    }
-
-    private fun formatTextValue(value: Any?): String = when (value) {
-        null -> ""
-        is String -> value.trim()
-        is Double -> if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
-        else -> value.toString().trim()
-    }
-}
-
-/**
  * Coordinates live authentication, verified account linking, authoritative registration, and
- * travel-payment/card synchronization between https://skyprosperityclub.com (v90) and Firestore.
+ * full member record synchronization between https://skyprosperityclub.com (v90) and Firestore.
  */
 class SpcMembershipSyncManager(
     private val remoteClient: SpcMembershipRemoteClient,
@@ -481,11 +323,12 @@ class SpcMembershipSyncManager(
     /**
      * Flow 1: Existing SPC Website Member Sign-In from AuthScreen.
      * Calls live POST /api/account/login + GET /api/member on skyprosperityclub.com.
+     * - Stores the full live `SpcLiveDashboardSnapshot` in `SpcLiveSessionStore` so the app can
+     *   immediately open the member's live SKY Prosperity Club dashboard and records.
      * - If the staged Firebase custom-token bridge returns `firebaseCustomToken`, signs directly into
      *   Firebase and syncs to Firestore.
-     * - Otherwise (published v90 cookie auth), verifies the account live, holds the verified session
-     *   in memory (`SpcPendingWebsiteSession`), and prompts Google Sign-In to finish syncing without
-     *   retyping credentials.
+     * - Otherwise (published v90 cookie auth), caches the verified member in `SpcPendingWebsiteSession`
+     *   so optional Google Sign-In auto-links Firestore cloud sync without retyping credentials.
      */
     suspend fun authenticateExistingWebsiteMember(
         email: String,
@@ -502,6 +345,11 @@ class SpcMembershipSyncManager(
             val authResponse = remoteClient.loginAndFetchMember(cleanEmail, password)
             validateAuthoritativeMember(authResponse.member)
 
+            val snapshot = authResponse.dashboardSnapshot
+                ?: SpcLiveSessionStore.current()
+                ?: SpcLiveDashboardSnapshot(member = authResponse.member, email = cleanEmail)
+            SpcLiveSessionStore.update(snapshot)
+
             val customToken = authResponse.firebaseCustomToken?.trim().orEmpty()
             if (customToken.isNotEmpty()) {
                 val firebaseUid = authBridge.signInWithCustomToken(customToken)
@@ -513,13 +361,11 @@ class SpcMembershipSyncManager(
                 )
             }
 
-            // Published v90 uses __Host-sky_member session cookies without Firebase custom tokens yet.
-            // Store the verified live SPC member session in memory so Google Sign-In auto-links it immediately.
             SpcPendingWebsiteSession.store(authResponse.member)
             Result.failure(
                 SpcSyncException.WebsiteVerifiedNeedsGoogleSignIn(
                     verifiedMember = authResponse.member,
-                    message = "Verified SPC Member ${authResponse.member.displayName} (ID: ${authResponse.member.membershipId}). Tap 'Sign in with Google' below to finish syncing your card and travel payments."
+                    message = "Signed in as ${authResponse.member.displayName} (ID: ${authResponse.member.membershipId}). Loading your live SKY Prosperity Club dashboard..."
                 )
             )
         } catch (e: CancellationException) {
@@ -530,8 +376,30 @@ class SpcMembershipSyncManager(
     }
 
     /**
+     * Refreshes the active website member's live GET /api/member dashboard snapshot directly
+     * from skyprosperityclub.com without requiring Firebase Auth.
+     */
+    suspend fun refreshLiveWebsiteDashboard(): Result<SpcLiveDashboardSnapshot> {
+        return try {
+            val current = SpcLiveSessionStore.current()
+            val refreshed = remoteClient.fetchCurrentLiveDashboardSnapshot(
+                fallbackCountryCode = current?.member?.countryCode ?: "IN",
+                fallbackLanguageCode = current?.member?.nativeLanguageCode ?: "en",
+                fallbackTrack = current?.member?.interestTrack ?: "hospitality"
+            )
+            validateAuthoritativeMember(refreshed.member)
+            SpcLiveSessionStore.update(refreshed)
+            Result.success(refreshed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
      * Completes automatic linking right after Google Sign-In if the user already verified their
-     * skyprosperityclub.com account on AuthScreen.
+     * skyprosperityclub.com account on AuthScreen or inside WebsiteMemberDashboardShell.
      */
     suspend fun completePendingVerifiedSessionIfPresent(): Result<MemberProfile>? {
         val pending = SpcPendingWebsiteSession.peek() ?: return null
@@ -549,9 +417,6 @@ class SpcMembershipSyncManager(
 
     /**
      * Flow 2: Verified Account Linking after Google Sign-In.
-     * Verifies existing skyprosperityclub.com credentials via POST /api/account/login + GET /api/member
-     * and atomically binds their existing Membership ID, card, and travelPayments to the signed-in
-     * Firebase UID with zero duplicate accounts.
      */
     suspend fun verifyAndLinkExistingMember(
         email: String,
@@ -587,8 +452,6 @@ class SpcMembershipSyncManager(
 
     /**
      * Flow 3: Synchronized New Member Registration via live POST /api/account/register + GET /api/member.
-     * Enforces skyprosperityclub.com v90 password rules (3–7 alphanumeric, upper + lower + digit)
-     * and uses only the authoritative Membership ID returned by the backend.
      */
     suspend fun registerNewAuthoritativeMember(
         displayName: String,
@@ -651,7 +514,7 @@ class SpcMembershipSyncManager(
     }
 
     /**
-     * Flow 4: Re-sync card, authenticator standing, and travelPayments from live GET /api/member.
+     * Flow 4: Re-sync card, financial records, and travelPayments from live GET /api/member.
      */
     suspend fun refreshMemberFromWebsite(existingProfile: MemberProfile): Result<MemberProfile> {
         if (!existingProfile.membershipVerified || existingProfile.membershipId == "UNLINKED") {
@@ -700,6 +563,7 @@ class SpcMembershipSyncManager(
 
     suspend fun clearWebsiteSession() {
         SpcPendingWebsiteSession.clear()
+        SpcLiveSessionStore.clear()
         remoteClient.logoutWebsiteSession()
     }
 
@@ -707,10 +571,6 @@ class SpcMembershipSyncManager(
         private val MEMBERSHIP_ID_REGEX = Regex("^[a-zA-Z0-9_\\-]{4,64}$")
         private val ALPHANUMERIC_ONLY_REGEX = Regex("^[a-zA-Z0-9]+$")
 
-        /**
-         * Published skyprosperityclub.com v90 password requirement:
-         * 3–7 alphanumeric characters, including an uppercase letter, a lowercase letter, and a digit.
-         */
         fun validateV90Password(password: String): String? {
             if (password.length !in 3..7 || !ALPHANUMERIC_ONLY_REGEX.matches(password)) {
                 return "SPC website password must be 3–7 letters and digits only (no spaces or symbols)."

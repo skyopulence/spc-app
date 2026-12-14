@@ -63,6 +63,8 @@ import com.example.data.LocalizedUiStrings
 import com.example.data.MemberProfile
 import com.example.data.TrainingProgress
 import com.example.data.TravelBooking
+import com.example.network.SpcLiveDashboardSnapshot
+import com.example.ui.components.LiveAccountSummaryGrid
 import com.example.ui.theme.CeruleanSky
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ImperialNavy
@@ -79,6 +81,7 @@ fun HomeScreen(
     isTranslatingUi: Boolean,
     progressList: List<TrainingProgress>,
     travelBookings: List<TravelBooking>,
+    liveDashboard: SpcLiveDashboardSnapshot? = null,
     onOpenLanguagePicker: () -> Unit,
     onNavigateToCommunity: () -> Unit,
     onNavigateToAcademy: () -> Unit,
@@ -299,6 +302,43 @@ fun HomeScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // 2a. Live skyprosperityclub.com Member Financial & Network Summary
+            if (liveDashboard != null) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "My skyprosperityclub.com Dashboard",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = "All Records →",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { onNavigateToPassport() }
+                            )
+                        }
+                        LiveAccountSummaryGrid(
+                            snapshot = liveDashboard,
+                            onSelectRecordTab = { onNavigateToPassport() },
+                            onSelectNetworkTab = { onNavigateToPassport() }
                         )
                     }
                 }

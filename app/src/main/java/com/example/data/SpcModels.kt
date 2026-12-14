@@ -176,7 +176,7 @@ data class QuickTranslationResult(
  */
 data class LocalizedUiStrings(
     val languageCode: String = "en",
-    val clubTitle: String = "SKY Prosperity Club",
+    val clubTitle: String = "SKY Copilot",
     val clubTagline: String = "Global Hospitality, Travel & Business Academy",
     val navHome: String = "Home",
     val navCommunity: String = "Global Chat",

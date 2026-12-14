@@ -367,7 +367,7 @@ class SpcAiTranslationService {
 
             val localized = LocalizedUiStrings(
                 languageCode = targetLang.code,
-                clubTitle = "SKY Prosperity Club",
+                clubTitle = "SKY Copilot",
                 clubTagline = str("clubTagline", base.clubTagline),
                 navHome = str("navHome", base.navHome),
                 navCommunity = str("navCommunity", base.navCommunity),

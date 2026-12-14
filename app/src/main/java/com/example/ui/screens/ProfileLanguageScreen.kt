@@ -77,8 +77,15 @@ import com.example.data.LocalizedUiStrings
 import com.example.data.MemberProfile
 import com.example.data.TrainingProgress
 import com.example.data.TravelBooking
+import com.example.network.SpcLiveDashboardSnapshot
 import com.example.ui.components.CountryPickerSheet
 import com.example.ui.components.LanguagePickerSheet
+import com.example.ui.components.LiveAccountSummaryGrid
+import com.example.ui.components.LiveKeyValueCard
+import com.example.ui.components.LiveRecordItemCard
+import com.example.ui.components.LiveRecordsEmptyCard
+import com.example.ui.components.LiveRecordsFilterBar
+import com.example.ui.components.decodeMemberCardPhotoBitmap
 import com.example.ui.theme.CeruleanSky
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ImperialNavy
@@ -96,6 +103,7 @@ fun ProfileLanguageScreen(
     uiStrings: LocalizedUiStrings,
     progressList: List<TrainingProgress>,
     travelBookings: List<TravelBooking>,
+    liveDashboard: SpcLiveDashboardSnapshot? = null,
     syncState: MembershipSyncUiState,
     onUpdateCountryAndLanguage: (CountryOption, LanguageOption, InterestTrack) -> Unit,
     onLinkExistingMember: (identifier: String, password: String) -> Unit,
@@ -111,6 +119,7 @@ fun ProfileLanguageScreen(
     var showCountrySheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showLinkDialog by remember { mutableStateOf(false) }
+    var selectedRecordFilter by remember { mutableStateOf("all") }
 
     val progressByModule = remember(progressList) { progressList.associateBy { it.moduleId } }
     val isSyncing = syncState is MembershipSyncUiState.Syncing
@@ -205,10 +214,24 @@ fun ProfileLanguageScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = profile.countryFlag,
-                                style = MaterialTheme.typography.displaySmall
-                            )
+                            val cardPhoto = remember(liveDashboard?.cardPhotoDataUrl) {
+                                liveDashboard?.cardPhotoDataUrl?.let { decodeMemberCardPhotoBitmap(it) }
+                            }
+                            if (cardPhoto != null) {
+                                Image(
+                                    bitmap = cardPhoto,
+                                    contentDescription = "Member card photo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .background(PureWhite, RoundedCornerShape(50))
+                                )
+                            } else {
+                                Text(
+                                    text = profile.countryFlag,
+                                    style = MaterialTheme.typography.displaySmall
+                                )
+                            }
                             Spacer(Modifier.width(14.dp))
                             Column {
                                 Text(
@@ -367,6 +390,69 @@ fun ProfileLanguageScreen(
                                     Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Link SPC ID", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1b. Live skyprosperityclub.com Financial, Wallet & Network Records (when live session active)
+            if (liveDashboard != null) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "My Live skyprosperityclub.com Records",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        LiveAccountSummaryGrid(
+                            snapshot = liveDashboard,
+                            onSelectRecordTab = { selectedRecordFilter = it },
+                            onSelectNetworkTab = { selectedRecordFilter = "all" }
+                        )
+                        if (liveDashboard.walletSummary.isNotEmpty()) {
+                            LiveKeyValueCard(
+                                title = "Wallet Summary",
+                                entries = liveDashboard.walletSummary,
+                                emptyMessage = "No wallet entries yet."
+                            )
+                        }
+                        LiveRecordsFilterBar(
+                            selectedFilter = selectedRecordFilter,
+                            snapshot = liveDashboard,
+                            onSelectFilter = { selectedRecordFilter = it }
+                        )
+                        val filteredRecords = when (selectedRecordFilter) {
+                            "travel" -> liveDashboard.travelPayments
+                            "deposit" -> liveDashboard.deposits
+                            "commission" -> liveDashboard.commissions + liveDashboard.inrCommissions
+                            "withdrawal" -> liveDashboard.withdrawals
+                            "ledger" -> liveDashboard.ledger
+                            else -> liveDashboard.allFinancialRecords
+                        }
+                        if (filteredRecords.isEmpty()) {
+                            LiveRecordsEmptyCard(
+                                title = "No records in this category yet",
+                                subtitle = "Tap Sync on your card above to fetch the latest records from skyprosperityclub.com."
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                filteredRecords.forEach { record ->
+                                    LiveRecordItemCard(record = record)
+                                }
+                            }
+                        }
+                        if (liveDashboard.uplines.isNotEmpty() || liveDashboard.teamMembers.isNotEmpty()) {
+                            Text(
+                                text = "Network (${liveDashboard.uplines.size} uplines • ${liveDashboard.teamMembers.size} team)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                (liveDashboard.uplines + liveDashboard.teamMembers).take(10).forEach { net ->
+                                    LiveRecordItemCard(record = net)
                                 }
                             }
                         }

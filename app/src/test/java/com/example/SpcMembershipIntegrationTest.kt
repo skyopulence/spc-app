@@ -5,6 +5,7 @@ import com.example.data.InterestTrack
 import com.example.data.MemberProfile
 import com.example.network.SpcAuthResponse
 import com.example.network.SpcFirebaseAuthBridge
+import com.example.network.SpcLiveSessionStore
 import com.example.network.SpcMembershipApiFactory
 import com.example.network.SpcMembershipLocalStore
 import com.example.network.SpcMembershipRemoteClient
@@ -45,6 +46,7 @@ class SpcMembershipIntegrationTest {
     @Before
     fun setUp() {
         SpcPendingWebsiteSession.clear()
+        SpcLiveSessionStore.clear()
         fakeRemote = FakeSpcV90RemoteClient()
         fakeStore = FakeSpcLocalStore()
         fakeAuth = FakeFirebaseAuthBridge()
@@ -58,6 +60,7 @@ class SpcMembershipIntegrationTest {
     @After
     fun tearDown() {
         SpcPendingWebsiteSession.clear()
+        SpcLiveSessionStore.clear()
     }
 
     @Test
@@ -108,6 +111,106 @@ class SpcMembershipIntegrationTest {
     }
 
     @Test
+    fun v90DashboardMapper_parsesFullFinancialAndNetworkRecordsIntoLiveSnapshot() {
+        val rawDashboard = SpcV90MemberDashboardResponse(
+            me = mapOf(
+                "id" to 101.0,
+                "email" to "sunil@skyprosperityclub.com",
+                "name" to "Sunil Yadav",
+                "mobile" to "+919876543210",
+                "country" to "India",
+                "referralCode" to "SKY-14F2FED597EF",
+                "password_hash" to "SHOULD_BE_REDACTED"
+            ),
+            card = SpcV90CardDto(
+                number = "88990011",
+                name = "Sunil Yadav",
+                country = "India",
+                photo = "data:image/jpeg;base64,/9j/4AAQ"
+            ),
+            balance = 2450.75,
+            wallet = mapOf("address" to "0xWallet123", "available" to 2450.75),
+            deposits = listOf(
+                mapOf("id" to 1, "amount" to 1000.0, "status" to "confirmed", "created" to "2026-11-01")
+            ),
+            commissions = listOf(
+                mapOf("id" to 2, "amount" to 250.0, "description" to "Level 1 Bonus", "paid" to 1)
+            ),
+            inrCommissions = listOf(
+                mapOf("id" to 3, "inr" to 15000.0, "description" to "India Partner Bonus", "status" to "paid")
+            ),
+            withdrawals = listOf(
+                mapOf("id" to 4, "amount" to 500.0, "status" to "pending", "created" to "2026-12-01")
+            ),
+            ledger = listOf(
+                mapOf("id" to 5, "type" to "Credit", "amount" to 250.0, "created" to "2026-11-15")
+            ),
+            uplines = listOf(
+                mapOf("name" to "Global Founder", "code" to "SKY-0001")
+            ),
+            tree = listOf(
+                mapOf(
+                    "name" to "Aarav Sharma",
+                    "code" to "SKY-TEAM-1",
+                    "children" to listOf(mapOf("name" to "Neha Patel", "code" to "SKY-TEAM-2"))
+                )
+            ),
+            promos = listOf(
+                mapOf("title" to "Vietnam Retreat Q4", "status" to "active")
+            ),
+            authenticatorActive = true
+        )
+
+        val snapshot = SpcV90DashboardMapper.toLiveDashboardSnapshot(rawDashboard)
+        assertEquals("SKY-14F2FED597EF", snapshot.member.membershipId)
+        assertEquals("Sunil Yadav", snapshot.member.displayName)
+        assertEquals("$2,450.75", snapshot.balanceDisplay)
+        assertEquals(2, snapshot.walletSummary.size)
+        assertEquals(1, snapshot.deposits.size)
+        assertEquals(1, snapshot.commissions.size)
+        assertEquals(1, snapshot.inrCommissions.size)
+        assertEquals("₹15,000", snapshot.inrCommissions[0].amountText)
+        assertEquals(1, snapshot.withdrawals.size)
+        assertEquals(1, snapshot.ledger.size)
+        assertEquals(1, snapshot.uplines.size)
+        assertEquals(2, snapshot.teamMembers.size)
+        assertEquals(1, snapshot.promos.size)
+        assertTrue(snapshot.memberDetails.none { it.first.contains("Password", ignoreCase = true) })
+    }
+
+    @Test
+    fun moshiDeserialization_handlesNullAdminAndNumericBooleansWithoutThrowing() {
+        val rawJson = """
+            {
+              "me": {"id": 99, "name": "Sunil Yadav", "email": "sunil@example.com", "code": "SKY-14F2FED597EF"},
+              "card": {"number": 123456, "name": "Sunil Yadav", "country": "India", "photo": null},
+              "travelPayments": [{"tx": "0xabc", "package": "Bali Retreat", "amount": "1500", "received": 1}],
+              "authenticatorActive": 0,
+              "localLogin": 1,
+              "admin": null,
+              "balance": {"usd": 500},
+              "deposits": [],
+              "withdrawals": null,
+              "commissions": [],
+              "inrCommissions": [],
+              "uplines": null,
+              "tree": {},
+              "ledger": [],
+              "promos": []
+            }
+        """.trimIndent()
+
+        val adapter = SpcMembershipApiFactory.sharedMoshi.adapter(SpcV90MemberDashboardResponse::class.java)
+        val parsed = adapter.fromJson(rawJson)
+        assertNotNull(parsed)
+        val snapshot = SpcV90DashboardMapper.toLiveDashboardSnapshot(parsed!!)
+        assertEquals("SKY-14F2FED597EF", snapshot.member.membershipId)
+        assertEquals("$500", snapshot.balanceDisplay)
+        assertEquals(1, snapshot.travelPayments.size)
+        assertEquals("CONFIRMED", snapshot.travelPayments[0].statusText)
+    }
+
+    @Test
     fun existingMemberLogin_withStagedCustomToken_syncsDirectlyWithoutDuplicate() = runTest {
         fakeRemote.issueCustomToken = true
 
@@ -137,6 +240,8 @@ class SpcMembershipIntegrationTest {
         val handoff = preAuthResult.exceptionOrNull()
         assertTrue(handoff is SpcSyncException.WebsiteVerifiedNeedsGoogleSignIn)
         assertNotNull(SpcPendingWebsiteSession.peek())
+        assertNotNull(SpcLiveSessionStore.current())
+        assertEquals("SPC-VN-0042", SpcLiveSessionStore.current()?.member?.membershipId)
 
         // Step 2: User completes Google Sign-In -> ViewModel auto-links pending verified session
         fakeAuth.signedInUid = "google_uid_minh"
@@ -350,7 +455,7 @@ class SpcMembershipIntegrationTest {
                         "referralCode" to "SPC-NEW-1001"
                     ),
                     card = null,
-                    travelPayments = emptyList()
+                    travelPayments = emptyList<SpcV90TravelPaymentDto>()
                 ),
                 fallbackEmail = email,
                 fallbackDisplayName = name,

@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -64,6 +66,7 @@ import com.example.firebase.configureAppCheck
 import com.example.firebase.signOutFromClub
 import com.example.network.FirebaseAuthBridgeImpl
 import com.example.network.RetrofitSpcMembershipClient
+import com.example.network.SpcLiveSessionStore
 import com.example.network.SpcMembershipSyncManager
 import com.example.ui.components.LanguagePickerSheet
 import com.example.ui.screens.AcademyScreen
@@ -73,6 +76,8 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LessonPlayerScreen
 import com.example.ui.screens.OnboardingCountryScreen
 import com.example.ui.screens.ProfileLanguageScreen
+import com.example.ui.screens.SkyCopilotIntroScreen
+import com.example.ui.screens.WebsiteMemberDashboardShell
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.SpcTheme
 import com.example.viewmodel.SpcMainViewModel
@@ -97,7 +102,20 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    SpcAppRoot()
+                    var showCopilotIntro by rememberSaveable { mutableStateOf(true) }
+                    Crossfade(
+                        targetState = showCopilotIntro,
+                        animationSpec = tween(durationMillis = 420),
+                        label = "copilot_intro_transition"
+                    ) { isIntroVisible ->
+                        if (isIntroVisible) {
+                            SkyCopilotIntroScreen(
+                                onIntroFinished = { showCopilotIntro = false }
+                            )
+                        } else {
+                            SpcAppRoot()
+                        }
+                    }
                 }
             }
         }
@@ -119,31 +137,43 @@ private enum class SpcTab(
 fun SpcAppRoot(auth: FirebaseAuth = Firebase.auth) {
     val context = LocalContext.current
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val liveWebsiteSession by SpcLiveSessionStore.snapshot.collectAsStateWithLifecycle()
     val user = currentUser
 
-    if (user == null) {
-        val preAuthSyncManager = remember(context) {
-            val db = FirebaseFirestore.getInstance(
-                context.applicationContext.getString(R.string.firestore_database_id)
-            )
-            SpcMembershipSyncManager(
-                remoteClient = RetrofitSpcMembershipClient(),
-                localStore = SpcRepository(db, auth),
-                authBridge = FirebaseAuthBridgeImpl(auth)
+    val preAuthSyncManager = remember(context) {
+        val db = FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+        SpcMembershipSyncManager(
+            remoteClient = RetrofitSpcMembershipClient(),
+            localStore = SpcRepository(db, auth),
+            authBridge = FirebaseAuthBridgeImpl(auth)
+        )
+    }
+
+    when {
+        user != null -> {
+            key(user.uid) {
+                AuthenticatedSpcApp(
+                    currentUserId = user.uid,
+                    googleDisplayName = user.displayName.orEmpty(),
+                    googleEmail = user.email.orEmpty()
+                )
+            }
+        }
+        liveWebsiteSession != null -> {
+            WebsiteMemberDashboardShell(
+                snapshot = liveWebsiteSession!!,
+                onRefreshLiveDashboard = { preAuthSyncManager.refreshLiveWebsiteDashboard() },
+                onSignOutWebsite = { preAuthSyncManager.clearWebsiteSession() }
             )
         }
-        AuthScreen(
-            onWebsiteMemberLogin = { identifier, password ->
-                preAuthSyncManager.authenticateExistingWebsiteMember(identifier, password).map { Unit }
-            },
-            onAuthSuccess = { /* Reactive authStateFlow transitions automatically */ }
-        )
-    } else {
-        key(user.uid) {
-            AuthenticatedSpcApp(
-                currentUserId = user.uid,
-                googleDisplayName = user.displayName.orEmpty(),
-                googleEmail = user.email.orEmpty()
+        else -> {
+            AuthScreen(
+                onWebsiteMemberLogin = { identifier, password ->
+                    preAuthSyncManager.authenticateExistingWebsiteMember(identifier, password).map { Unit }
+                },
+                onAuthSuccess = { /* Reactive authStateFlow & SpcLiveSessionStore transition automatically */ }
             )
         }
     }
@@ -207,6 +237,7 @@ private fun AuthenticatedSpcApp(
     val actionMessage by viewModel.actionMessage.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val audioState by audioPlayer.state.collectAsStateWithLifecycle()
+    val liveDashboard by SpcLiveSessionStore.snapshot.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -384,6 +415,7 @@ private fun AuthenticatedSpcApp(
                                             isTranslatingUi = isTranslatingUi,
                                             progressList = progressList,
                                             travelBookings = bookingsList,
+                                            liveDashboard = liveDashboard,
                                             onOpenLanguagePicker = { showGlobalLanguageSheet = true },
                                             onNavigateToCommunity = { activeTab = SpcTab.COMMUNITY },
                                             onNavigateToAcademy = { activeTab = SpcTab.ACADEMY },
@@ -423,6 +455,7 @@ private fun AuthenticatedSpcApp(
                                             uiStrings = uiStrings,
                                             progressList = progressList,
                                             travelBookings = bookingsList,
+                                            liveDashboard = liveDashboard,
                                             syncState = membershipSyncState,
                                             onUpdateCountryAndLanguage = { country, lang, track ->
                                                 viewModel.updateMemberCountryAndLanguage(
