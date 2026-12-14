@@ -1,0 +1,349 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMembershipIdFormat(mid) {
+      return mid is string && mid.size() >= 4 && mid.size() <= 64 && mid.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidChannelId(channelId) {
+      return channelId in ['global_lounge', 'hospitality_travel', 'business_academy', 'wellness_retreats'];
+    }
+
+    function ownsMembershipIndex(mid) {
+      return isValidMembershipIdFormat(mid) &&
+             mid != 'UNLINKED' &&
+             existsAfter(/databases/$(database)/documents/membership_index/$(mid)) &&
+             getAfter(/databases/$(database)/documents/membership_index/$(mid)).data.userId == request.auth.uid;
+    }
+
+    // --- ENTITY VALIDATION HELPERS (ANTI-UPDATE-GAP) ---
+
+    function isValidMembershipIndex(data, membershipId) {
+      return data.membershipId is string &&
+             data.membershipId == membershipId &&
+             isValidMembershipIdFormat(data.membershipId) &&
+             data.membershipId != 'UNLINKED' &&
+             data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidMemberProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.membershipId is string &&
+             (
+               (
+                 data.membershipId == 'UNLINKED' &&
+                 data.membershipVerified == false &&
+                 data.membershipStatus == 'unlinked' &&
+                 data.accountSource == 'pending_link'
+               ) ||
+               (
+                 ownsMembershipIndex(data.membershipId) &&
+                 data.membershipVerified == true &&
+                 data.membershipStatus in ['active', 'lifetime', 'pending'] &&
+                 data.accountSource in ['website_synced', 'google_linked', 'app_registered']
+               )
+             ) &&
+             data.cardNumber is string && data.cardNumber.size() <= 40 &&
+             data.cardValidThru is string && data.cardValidThru.size() <= 24 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+             data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 8 &&
+             data.countryName is string && data.countryName.size() >= 2 && data.countryName.size() <= 80 &&
+             data.countryFlag is string && data.countryFlag.size() >= 1 && data.countryFlag.size() <= 16 &&
+             data.nativeLanguageCode is string && data.nativeLanguageCode.size() >= 2 && data.nativeLanguageCode.size() <= 16 &&
+             data.nativeLanguageName is string && data.nativeLanguageName.size() >= 2 && data.nativeLanguageName.size() <= 60 &&
+             data.interestTrack is string && data.interestTrack in ['hospitality', 'academy', 'leadership', 'wellness'] &&
+             data.membershipTier is string && data.membershipTier in ['explorer', 'ambassador', 'visionary'] &&
+             data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 1000000 &&
+             data.completedModulesCount is int && data.completedModulesCount >= 0 && data.completedModulesCount <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTravelBooking(data, bookingId) {
+      return data.bookingId is string && data.bookingId == bookingId && data.bookingId.size() >= 1 && data.bookingId.size() <= 64 &&
+             data.membershipId is string && isValidMembershipIdFormat(data.membershipId) && data.membershipId != 'UNLINKED' &&
+             data.bookingCode is string && data.bookingCode.size() >= 2 && data.bookingCode.size() <= 40 &&
+             data.destination is string && data.destination.size() >= 2 && data.destination.size() <= 100 &&
+             data.resortName is string && data.resortName.size() >= 2 && data.resortName.size() <= 120 &&
+             data.checkInDate is string && data.checkInDate.size() >= 4 && data.checkInDate.size() <= 32 &&
+             data.checkOutDate is string && data.checkOutDate.size() >= 4 && data.checkOutDate.size() <= 32 &&
+             data.status is string && data.status in ['confirmed', 'pending', 'quoted', 'completed', 'cancelled'] &&
+             data.guestCount is int && data.guestCount >= 1 && data.guestCount <= 50 &&
+             data.itineraryNotes is string && data.itineraryNotes.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTrainingProgress(data, moduleId) {
+      return data.moduleId is string && data.moduleId == moduleId && data.moduleId.size() >= 1 && data.moduleId.size() <= 64 &&
+             data.completed is bool &&
+             data.audioProgressPercent is int && data.audioProgressPercent >= 0 && data.audioProgressPercent <= 100 &&
+             data.bestQuizScore is int && data.bestQuizScore >= 0 && data.bestQuizScore <= 100 &&
+             data.quizAttempts is int && data.quizAttempts >= 0 && data.quizAttempts <= 1000 &&
+             data.lastLanguageCode is string && data.lastLanguageCode.size() >= 2 && data.lastLanguageCode.size() <= 16 &&
+             data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 10000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCommunityMessage(data, channelId) {
+      return data.channelId is string && isValidChannelId(data.channelId) && data.channelId == channelId &&
+             data.channelScope is string && data.channelScope == ('club:' + channelId) && data.channelScope.size() <= 80 &&
+             data.senderId is string && data.senderId == request.auth.uid && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 60 &&
+             data.senderCountry is string && data.senderCountry.size() >= 2 && data.senderCountry.size() <= 80 &&
+             data.senderCountryFlag is string && data.senderCountryFlag.size() >= 1 && data.senderCountryFlag.size() <= 16 &&
+             data.sourceLanguageCode is string && data.sourceLanguageCode.size() >= 2 && data.sourceLanguageCode.size() <= 16 &&
+             data.sourceLanguageName is string && data.sourceLanguageName.size() >= 2 && data.sourceLanguageName.size() <= 60 &&
+             data.originalText is string && data.originalText.size() >= 1 && data.originalText.size() <= 1500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTION: /membership_index/{membershipId} ---
+    // Immutable 1-to-1 lock preventing duplicate SPC membership IDs across Firebase accounts.
+
+    match /membership_index/{membershipId} {
+      allow get: if isSignedIn() &&
+                    isValidMembershipIdFormat(membershipId) &&
+                    existing().userId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidMembershipIdFormat(membershipId) &&
+                       !exists(/databases/$(database)/documents/membership_index/$(membershipId)) &&
+                       incoming().keys().hasAll(['membershipId', 'userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['membershipId', 'userId', 'createdAt']) &&
+                       isValidMembershipIndex(incoming(), membershipId);
+
+      allow update, delete: if false;
+    }
+
+    // --- COLLECTION: /users/{userId} ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'membershipId', 'membershipStatus', 'cardNumber', 'cardValidThru',
+                         'accountSource', 'membershipVerified', 'displayName', 'countryCode',
+                         'countryName', 'countryFlag', 'nativeLanguageCode', 'nativeLanguageName',
+                         'interestTrack', 'membershipTier', 'totalXp', 'completedModulesCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'membershipId', 'membershipStatus', 'cardNumber', 'cardValidThru',
+                         'accountSource', 'membershipVerified', 'displayName', 'countryCode',
+                         'countryName', 'countryFlag', 'nativeLanguageCode', 'nativeLanguageName',
+                         'interestTrack', 'membershipTier', 'totalXp', 'completedModulesCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().totalXp == 0 &&
+                       incoming().completedModulesCount == 0 &&
+                       (
+                         (incoming().membershipId == 'UNLINKED' && incoming().membershipTier == 'explorer') ||
+                         ownsMembershipIndex(incoming().membershipId)
+                       ) &&
+                       isValidMemberProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidMemberProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Update profile preferences (name, country, language, interest)
+                         (
+                           incoming().membershipId == existing().membershipId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'displayName', 'countryCode', 'countryName', 'countryFlag',
+                             'nativeLanguageCode', 'nativeLanguageName', 'interestTrack', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Sync earned academy XP, completed count, and tier
+                         (
+                           incoming().membershipId == existing().membershipId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'totalXp', 'completedModulesCount', 'membershipTier', 'updatedAt'
+                           ]) &&
+                           incoming().totalXp >= existing().totalXp &&
+                           incoming().completedModulesCount >= existing().completedModulesCount
+                         ) ||
+                         // Action 3: One-time verified linking from UNLINKED to an authoritative SPC membership ID
+                         (
+                           existing().membershipId == 'UNLINKED' &&
+                           ownsMembershipIndex(incoming().membershipId) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'membershipId', 'membershipStatus', 'cardNumber', 'cardValidThru',
+                             'accountSource', 'membershipVerified', 'displayName', 'countryCode',
+                             'countryName', 'countryFlag', 'nativeLanguageCode', 'nativeLanguageName',
+                             'interestTrack', 'membershipTier', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 4: Authoritative profile & card refresh for an already-linked member (membershipId immutable)
+                         (
+                           existing().membershipId != 'UNLINKED' &&
+                           incoming().membershipId == existing().membershipId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'membershipStatus', 'cardNumber', 'cardValidThru', 'accountSource',
+                             'displayName', 'countryCode', 'countryName', 'countryFlag',
+                             'nativeLanguageCode', 'nativeLanguageName', 'interestTrack',
+                             'membershipTier', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- SUBCOLLECTION: /users/{userId}/travel_bookings/{bookingId} ---
+
+      match /travel_bookings/{bookingId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(bookingId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(bookingId) &&
+                         incoming().keys().hasAll([
+                           'bookingId', 'membershipId', 'bookingCode', 'destination', 'resortName',
+                           'checkInDate', 'checkOutDate', 'status', 'guestCount', 'itineraryNotes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'bookingId', 'membershipId', 'bookingCode', 'destination', 'resortName',
+                           'checkInDate', 'checkOutDate', 'status', 'guestCount', 'itineraryNotes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTravelBooking(incoming(), bookingId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(bookingId) &&
+                         isValidTravelBooking(incoming(), bookingId) &&
+                         incoming().bookingId == existing().bookingId &&
+                         incoming().membershipId == existing().membershipId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'bookingCode', 'destination', 'resortName', 'checkInDate', 'checkOutDate',
+                           'status', 'guestCount', 'itineraryNotes', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(bookingId);
+      }
+
+      // --- SUBCOLLECTION: /users/{userId}/training_progress/{moduleId} ---
+
+      match /training_progress/{moduleId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(moduleId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(moduleId) &&
+                         incoming().keys().hasAll([
+                           'moduleId', 'completed', 'audioProgressPercent', 'bestQuizScore',
+                           'quizAttempts', 'lastLanguageCode', 'xpEarned', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'moduleId', 'completed', 'audioProgressPercent', 'bestQuizScore',
+                           'quizAttempts', 'lastLanguageCode', 'xpEarned', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTrainingProgress(incoming(), moduleId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(moduleId) &&
+                         isValidTrainingProgress(incoming(), moduleId) &&
+                         incoming().moduleId == existing().moduleId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'completed', 'audioProgressPercent', 'bestQuizScore',
+                           'quizAttempts', 'lastLanguageCode', 'xpEarned', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(moduleId);
+      }
+    }
+
+    // --- COLLECTION: /community_channels/{channelId}/messages/{messageId} ---
+
+    match /community_channels/{channelId}/messages/{messageId} {
+      allow get: if isSignedIn() &&
+                    isValidChannelId(channelId) &&
+                    isValidId(messageId) &&
+                    existing().channelScope == ('club:' + channelId);
+
+      allow list: if isSignedIn() &&
+                     isValidChannelId(channelId) &&
+                     resource.data.channelScope == ('club:' + channelId);
+
+      allow create: if isSignedIn() &&
+                       isValidChannelId(channelId) &&
+                       isValidId(messageId) &&
+                       incoming().keys().hasAll([
+                         'channelId', 'channelScope', 'senderId', 'senderName',
+                         'senderCountry', 'senderCountryFlag', 'sourceLanguageCode',
+                         'sourceLanguageName', 'originalText', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'channelId', 'channelScope', 'senderId', 'senderName',
+                         'senderCountry', 'senderCountryFlag', 'sourceLanguageCode',
+                         'sourceLanguageName', 'originalText', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCommunityMessage(incoming(), channelId);
+
+      allow update: if isSignedIn() &&
+                       isValidChannelId(channelId) &&
+                       isValidId(messageId) &&
+                       isValidCommunityMessage(incoming(), channelId) &&
+                       existing().senderId == request.auth.uid &&
+                       incoming().senderId == existing().senderId &&
+                       incoming().channelId == existing().channelId &&
+                       incoming().channelScope == existing().channelScope &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'originalText', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() &&
+                       isValidChannelId(channelId) &&
+                       isValidId(messageId) &&
+                       existing().senderId == request.auth.uid;
+    }
+  }
+}

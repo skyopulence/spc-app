@@ -1,0 +1,6 @@
+{
+  "name": "SKY Prosperity",
+  "description": "SKY Prosperity Club (SPC) global community, real-time multilingual chat, and interactive audio Business Academy with dynamic native-language translation and progress tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
