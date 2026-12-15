@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WorkspacePremium
@@ -67,6 +68,8 @@ import com.example.network.SpcLiveDashboardSnapshot
 import com.example.ui.components.LiveAccountSummaryGrid
 import com.example.ui.theme.CeruleanSky
 import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.GuardianRoyalGold
+import com.example.ui.theme.GuardianRoyalNavy
 import com.example.ui.theme.ImperialNavy
 import com.example.ui.theme.MidnightObsidian
 import com.example.ui.theme.ProsperityEmerald
@@ -83,6 +86,7 @@ fun HomeScreen(
     travelBookings: List<TravelBooking>,
     liveDashboard: SpcLiveDashboardSnapshot? = null,
     onOpenLanguagePicker: () -> Unit,
+    onNavigateToGuardian: () -> Unit = {},
     onNavigateToCommunity: () -> Unit,
     onNavigateToAcademy: () -> Unit,
     onNavigateToPassport: () -> Unit,
@@ -256,6 +260,59 @@ fun HomeScreen(
                                 color = Color(0xFFD6E3F3)
                             )
                         }
+                    }
+                }
+            }
+
+            // SKY Travel Guardian Quick-Launch Banner
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = GuardianRoyalNavy,
+                    border = BorderStroke(1.5.dp, GuardianRoyalGold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .clickable { onNavigateToGuardian() }
+                        .testTag("home_travel_guardian_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = "SKY Travel Guardian",
+                                tint = GuardianRoyalGold,
+                                modifier = Modifier.size(30.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "SKY Travel Guardian",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PureWhite
+                                )
+                                Text(
+                                    text = "SOS • GPS & Maps • Voice Translator • Offline Kit",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WarmGoldGlow
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Open SKY Travel Guardian",
+                            tint = GuardianRoyalGold
+                        )
                     }
                 }
             }

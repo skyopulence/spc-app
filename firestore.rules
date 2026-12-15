@@ -22,6 +22,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidCountryCode(code) {
+      return code is string && code.size() >= 2 && code.size() <= 8 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
     function isValidMembershipIdFormat(mid) {
       return mid is string && mid.size() >= 4 && mid.size() <= 64 && mid.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -32,6 +36,13 @@ service cloud.firestore {
 
     function existing() {
       return resource.data;
+    }
+
+    function hasSupportRole() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/support_roles/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/support_roles/$(request.auth.uid)).data.active == true &&
+             get(/databases/$(database)/documents/support_roles/$(request.auth.uid)).data.role in ['support_agent', 'safety_moderator', 'super_admin'];
     }
 
     function isValidChannelId(channelId) {
@@ -45,7 +56,7 @@ service cloud.firestore {
              getAfter(/databases/$(database)/documents/membership_index/$(mid)).data.userId == request.auth.uid;
     }
 
-    // --- ENTITY VALIDATION HELPERS (ANTI-UPDATE-GAP) ---
+    // --- EXISTING ENTITY VALIDATION HELPERS (PRESERVED) ---
 
     function isValidMembershipIndex(data, membershipId) {
       return data.membershipId is string &&
@@ -132,8 +143,129 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    // --- SKY TRAVEL GUARDIAN ENTITY VALIDATORS ---
+
+    function isValidTrustedContact(data, contactId) {
+      return data.contactId is string && data.contactId == contactId && data.contactId.size() >= 1 && data.contactId.size() <= 64 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 40 &&
+             data.phoneNumber is string && data.phoneNumber.size() >= 4 && data.phoneNumber.size() <= 32 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.contactUid is string && data.contactUid.size() <= 128 &&
+             data.approvedForLocation is bool &&
+             data.approvedForSos is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGuardianConsent(data) {
+      return data.locationSharingConsent is bool &&
+             data.sosLocationConsent is bool &&
+             data.ageVerifiedAdult is bool &&
+             data.minorSafetyRestricted is bool &&
+             data.preferredCountryCode is string && isValidCountryCode(data.preferredCountryCode) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLocationShare(data, shareId) {
+      return data.shareId is string && data.shareId == shareId && data.shareId.size() >= 1 && data.shareId.size() <= 64 &&
+             data.ownerUid is string && data.ownerUid == request.auth.uid && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.ownerDisplayName is string && data.ownerDisplayName.size() >= 2 && data.ownerDisplayName.size() <= 80 &&
+             data.approvedContactUids is list && data.approvedContactUids.size() <= 10 &&
+             data.approvedContactNames is list && data.approvedContactNames.size() >= 1 && data.approvedContactNames.size() <= 10 &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 50000 &&
+             data.label is string && data.label.size() <= 120 &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             data.expiresAt is timestamp &&
+             data.expiresAt > data.createdAt &&
+             data.expiresAt <= data.createdAt + duration.value(4, 'h');
+    }
+
+    function isValidSosAlert(data, alertId, userId) {
+      return data.alertId is string && data.alertId == alertId && data.alertId.size() >= 1 && data.alertId.size() <= 64 &&
+             data.userId is string && data.userId == userId &&
+             data.membershipId is string && data.membershipId.size() >= 2 && data.membershipId.size() <= 64 &&
+             data.countryCode is string && isValidCountryCode(data.countryCode) &&
+             data.emergencyType is string && data.emergencyType in ['medical', 'police', 'fire', 'travel_support', 'general'] &&
+             data.note is string && data.note.size() <= 500 &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 50000 &&
+             data.locationIncluded is bool &&
+             data.deliveryStatus is string && data.deliveryStatus in ['logged_cloud', 'sms_prepared', 'failed_offline', 'acknowledged_by_support'] &&
+             data.trustedContactsNotifiedCount is int && data.trustedContactsNotifiedCount >= 0 && data.trustedContactsNotifiedCount <= 20 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAuditLog(data, logId, userId) {
+      return data.logId is string && data.logId == logId && data.logId.size() >= 1 && data.logId.size() <= 64 &&
+             data.userId is string && data.userId == userId &&
+             data.actionType is string && data.actionType in [
+               'consent_updated', 'location_share_started', 'location_share_revoked',
+               'sos_triggered', 'user_blocked', 'post_reported', 'admin_action'
+             ] &&
+             data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidGuardianCommunityPost(data, countryCode, postId) {
+      return data.postId is string && data.postId == postId && data.postId.size() >= 1 && data.postId.size() <= 64 &&
+             data.countryCode is string && isValidCountryCode(data.countryCode) && data.countryCode == countryCode &&
+             data.countryScope is string && data.countryScope == ('country:' + countryCode) &&
+             data.category is string && data.category in ['travel_info', 'itinerary_announcement', 'safety_update', 'assistance'] &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 80 &&
+             data.senderRole is string && data.senderRole in ['member', 'verified_support'] &&
+             data.sourceLanguageCode is string && data.sourceLanguageCode.size() >= 2 && data.sourceLanguageCode.size() <= 16 &&
+             data.sourceLanguageName is string && data.sourceLanguageName.size() >= 2 && data.sourceLanguageName.size() <= 60 &&
+             data.originalText is string && data.originalText.size() >= 1 && data.originalText.size() <= 1500 &&
+             data.ageAppropriateOnly is bool &&
+             data.moderationStatus is string && data.moderationStatus in ['approved', 'flagged', 'removed'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidModerationReport(data, reportId) {
+      return data.reportId is string && data.reportId == reportId && data.reportId.size() >= 1 && data.reportId.size() <= 64 &&
+             data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128 &&
+             data.targetType is string && data.targetType in ['post', 'user'] &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.countryCode is string && isValidCountryCode(data.countryCode) &&
+             data.reason is string && data.reason in ['harassment', 'spam', 'minor_safety', 'misinformation', 'privacy_violation'] &&
+             data.details is string && data.details.size() <= 600 &&
+             data.status is string && data.status in ['open', 'reviewing', 'resolved'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSupportRequest(data, ticketId) {
+      return data.ticketId is string && data.ticketId == ticketId && data.ticketId.size() >= 1 && data.ticketId.size() <= 64 &&
+             data.requesterUid is string && data.requesterUid.size() >= 1 && data.requesterUid.size() <= 128 &&
+             data.requesterName is string && data.requesterName.size() >= 2 && data.requesterName.size() <= 80 &&
+             data.membershipId is string && data.membershipId.size() >= 2 && data.membershipId.size() <= 64 &&
+             data.countryCode is string && isValidCountryCode(data.countryCode) &&
+             data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 120 &&
+             data.details is string && data.details.size() >= 5 && data.details.size() <= 1200 &&
+             data.priority is string && data.priority in ['normal', 'urgent'] &&
+             data.status is string && data.status in ['open', 'in_progress', 'resolved'] &&
+             data.supportNote is string && data.supportNote.size() <= 600 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- SERVER-MANAGED AUTHORIZATION ROLES (/support_roles/{uid}) ---
+
+    match /support_roles/{uid} {
+      allow get: if isOwner(uid) && isValidId(uid);
+      allow list, create, update, delete: if false;
+    }
+
     // --- COLLECTION: /membership_index/{membershipId} ---
-    // Immutable 1-to-1 lock preventing duplicate SPC membership IDs across Firebase accounts.
 
     match /membership_index/{membershipId} {
       allow get: if isSignedIn() &&
@@ -187,7 +319,6 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         // Action 1: Update profile preferences (name, country, language, interest)
                          (
                            incoming().membershipId == existing().membershipId &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
@@ -195,7 +326,6 @@ service cloud.firestore {
                              'nativeLanguageCode', 'nativeLanguageName', 'interestTrack', 'updatedAt'
                            ])
                          ) ||
-                         // Action 2: Sync earned academy XP, completed count, and tier
                          (
                            incoming().membershipId == existing().membershipId &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
@@ -204,7 +334,6 @@ service cloud.firestore {
                            incoming().totalXp >= existing().totalXp &&
                            incoming().completedModulesCount >= existing().completedModulesCount
                          ) ||
-                         // Action 3: One-time verified linking from UNLINKED to an authoritative SPC membership ID
                          (
                            existing().membershipId == 'UNLINKED' &&
                            ownsMembershipIndex(incoming().membershipId) &&
@@ -215,7 +344,6 @@ service cloud.firestore {
                              'interestTrack', 'membershipTier', 'updatedAt'
                            ])
                          ) ||
-                         // Action 4: Authoritative profile & card refresh for an already-linked member (membershipId immutable)
                          (
                            existing().membershipId != 'UNLINKED' &&
                            incoming().membershipId == existing().membershipId &&
@@ -298,9 +426,354 @@ service cloud.firestore {
 
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(moduleId);
       }
+
+      // --- SUBCOLLECTION: /users/{userId}/trusted_contacts/{contactId} ---
+
+      match /trusted_contacts/{contactId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(contactId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(contactId) &&
+                         incoming().keys().hasAll([
+                           'contactId', 'name', 'relationship', 'phoneNumber', 'email',
+                           'contactUid', 'approvedForLocation', 'approvedForSos', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'contactId', 'name', 'relationship', 'phoneNumber', 'email',
+                           'contactUid', 'approvedForLocation', 'approvedForSos', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTrustedContact(incoming(), contactId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(contactId) &&
+                         isValidTrustedContact(incoming(), contactId) &&
+                         incoming().contactId == existing().contactId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'relationship', 'phoneNumber', 'email', 'contactUid',
+                           'approvedForLocation', 'approvedForSos', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(contactId);
+      }
+
+      // --- SUBCOLLECTION: /users/{userId}/guardian_consent/{docId} ---
+
+      match /guardian_consent/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'settings';
+        allow list: if false;
+
+        allow create, update: if isOwner(userId) &&
+                                 isValidId(userId) &&
+                                 docId == 'settings' &&
+                                 incoming().keys().hasAll([
+                                   'locationSharingConsent', 'sosLocationConsent',
+                                   'ageVerifiedAdult', 'minorSafetyRestricted',
+                                   'preferredCountryCode', 'updatedAt'
+                                 ]) &&
+                                 incoming().keys().hasOnly([
+                                   'locationSharingConsent', 'sosLocationConsent',
+                                   'ageVerifiedAdult', 'minorSafetyRestricted',
+                                   'preferredCountryCode', 'updatedAt'
+                                 ]) &&
+                                 isValidGuardianConsent(incoming());
+
+        allow delete: if false;
+      }
+
+      // --- SUBCOLLECTION: /users/{userId}/sos_alerts/{alertId} ---
+
+      match /sos_alerts/{alertId} {
+        allow get: if (isOwner(userId) || hasSupportRole()) && isValidId(userId) && isValidId(alertId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(alertId) &&
+                         incoming().keys().hasAll([
+                           'alertId', 'userId', 'membershipId', 'countryCode', 'emergencyType',
+                           'note', 'latitude', 'longitude', 'accuracyMeters', 'locationIncluded',
+                           'deliveryStatus', 'trustedContactsNotifiedCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'alertId', 'userId', 'membershipId', 'countryCode', 'emergencyType',
+                           'note', 'latitude', 'longitude', 'accuracyMeters', 'locationIncluded',
+                           'deliveryStatus', 'trustedContactsNotifiedCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().deliveryStatus in ['logged_cloud', 'sms_prepared', 'failed_offline'] &&
+                         isValidSosAlert(incoming(), alertId, userId);
+
+        allow update: if hasSupportRole() &&
+                         isValidId(userId) &&
+                         isValidId(alertId) &&
+                         isValidSosAlert(incoming(), alertId, userId) &&
+                         incoming().alertId == existing().alertId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'updatedAt']) &&
+                         incoming().deliveryStatus == 'acknowledged_by_support';
+
+        allow delete: if false;
+      }
+
+      // --- SUBCOLLECTION: /users/{userId}/audit_logs/{logId} (IMMUTABLE APPEND-ONLY) ---
+
+      match /audit_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll(['logId', 'userId', 'actionType', 'summary', 'createdAt']) &&
+                         incoming().keys().hasOnly(['logId', 'userId', 'actionType', 'summary', 'createdAt']) &&
+                         isValidAuditLog(incoming(), logId, userId);
+
+        allow update, delete: if false;
+      }
     }
 
-    // --- COLLECTION: /community_channels/{channelId}/messages/{messageId} ---
+    // --- COLLECTION: /location_shares/{shareId} (OPT-IN, TIME-LIMITED, NO PUBLIC OR ADMIN SURVEILLANCE) ---
+
+    match /location_shares/{shareId} {
+      allow get: if isSignedIn() &&
+                    isValidId(shareId) &&
+                    (
+                      existing().ownerUid == request.auth.uid ||
+                      (
+                        request.auth.uid in existing().approvedContactUids &&
+                        existing().active == true &&
+                        existing().expiresAt > request.time
+                      )
+                    );
+
+      allow list: if isSignedIn() &&
+                     (
+                       resource.data.ownerUid == request.auth.uid ||
+                       (
+                         request.auth.uid in resource.data.approvedContactUids &&
+                         resource.data.active == true &&
+                         resource.data.expiresAt > request.time
+                       )
+                     );
+
+      allow create: if isSignedIn() &&
+                       isValidId(shareId) &&
+                       incoming().keys().hasAll([
+                         'shareId', 'ownerUid', 'ownerDisplayName', 'approvedContactUids',
+                         'approvedContactNames', 'latitude', 'longitude', 'accuracyMeters',
+                         'label', 'active', 'expiresAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'shareId', 'ownerUid', 'ownerDisplayName', 'approvedContactUids',
+                         'approvedContactNames', 'latitude', 'longitude', 'accuracyMeters',
+                         'label', 'active', 'expiresAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().active == true &&
+                       isValidLocationShare(incoming(), shareId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(shareId) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().shareId == existing().shareId &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidLocationShare(incoming(), shareId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'latitude', 'longitude', 'accuracyMeters', 'label', 'active',
+                         'expiresAt', 'approvedContactUids', 'approvedContactNames', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(shareId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // --- COLLECTION: /guardian_communities/{countryCode}/posts/{postId} (NO PRECISE USER LOCATION) ---
+
+    match /guardian_communities/{countryCode}/posts/{postId} {
+      allow get: if isSignedIn() &&
+                    isValidCountryCode(countryCode) &&
+                    isValidId(postId) &&
+                    existing().countryScope == ('country:' + countryCode);
+
+      allow list: if isSignedIn() &&
+                     isValidCountryCode(countryCode) &&
+                     resource.data.countryScope == ('country:' + countryCode);
+
+      allow create: if isSignedIn() &&
+                       isValidCountryCode(countryCode) &&
+                       isValidId(postId) &&
+                       incoming().keys().hasAll([
+                         'postId', 'countryCode', 'countryScope', 'category', 'senderId',
+                         'senderName', 'senderRole', 'sourceLanguageCode', 'sourceLanguageName',
+                         'originalText', 'ageAppropriateOnly', 'moderationStatus', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'postId', 'countryCode', 'countryScope', 'category', 'senderId',
+                         'senderName', 'senderRole', 'sourceLanguageCode', 'sourceLanguageName',
+                         'originalText', 'ageAppropriateOnly', 'moderationStatus', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().moderationStatus == 'approved' &&
+                       (incoming().senderRole == 'member' || hasSupportRole()) &&
+                       isValidGuardianCommunityPost(incoming(), countryCode, postId);
+
+      allow update: if isSignedIn() &&
+                       isValidCountryCode(countryCode) &&
+                       isValidId(postId) &&
+                       isValidGuardianCommunityPost(incoming(), countryCode, postId) &&
+                       incoming().postId == existing().postId &&
+                       incoming().countryCode == existing().countryCode &&
+                       incoming().countryScope == existing().countryScope &&
+                       incoming().senderId == existing().senderId &&
+                       incoming().senderRole == existing().senderRole &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           existing().senderId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['originalText', 'updatedAt'])
+                         ) ||
+                         (
+                           hasSupportRole() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['moderationStatus', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidCountryCode(countryCode) &&
+                       isValidId(postId) &&
+                       (existing().senderId == request.auth.uid || hasSupportRole());
+    }
+
+    // --- COLLECTION: /moderation_reports/{reportId} ---
+
+    match /moderation_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) &&
+                    (existing().reporterUid == request.auth.uid || hasSupportRole());
+      allow list: if isSignedIn() && (resource.data.reporterUid == request.auth.uid || hasSupportRole());
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().keys().hasAll([
+                         'reportId', 'reporterUid', 'targetType', 'targetId', 'countryCode',
+                         'reason', 'details', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'reportId', 'reporterUid', 'targetType', 'targetId', 'countryCode',
+                         'reason', 'details', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       isValidModerationReport(incoming(), reportId);
+
+      allow update: if hasSupportRole() &&
+                       isValidId(reportId) &&
+                       isValidModerationReport(incoming(), reportId) &&
+                       incoming().reportId == existing().reportId &&
+                       incoming().reporterUid == existing().reporterUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // --- COLLECTION: /support_requests/{ticketId} ---
+
+    match /support_requests/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) &&
+                    (existing().requesterUid == request.auth.uid || hasSupportRole());
+      allow list: if isSignedIn() && (resource.data.requesterUid == request.auth.uid || hasSupportRole());
+
+      allow create: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       incoming().keys().hasAll([
+                         'ticketId', 'requesterUid', 'requesterName', 'membershipId', 'countryCode',
+                         'subject', 'details', 'priority', 'status', 'supportNote', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ticketId', 'requesterUid', 'requesterName', 'membershipId', 'countryCode',
+                         'subject', 'details', 'priority', 'status', 'supportNote', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().requesterUid == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().supportNote == '' &&
+                       isValidSupportRequest(incoming(), ticketId);
+
+      allow update: if hasSupportRole() &&
+                       isValidId(ticketId) &&
+                       isValidSupportRequest(incoming(), ticketId) &&
+                       incoming().ticketId == existing().ticketId &&
+                       incoming().requesterUid == existing().requesterUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'supportNote', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // --- AUTHORIZED SUPPORT DIRECTORIES & OFFICIAL ADVISORIES ---
+
+    match /verified_emergencies/{countryCode} {
+      allow get, list: if isSignedIn() && isValidCountryCode(countryCode);
+      allow create, update: if hasSupportRole() &&
+                               isValidCountryCode(countryCode) &&
+                               incoming().keys().hasAll([
+                                 'countryCode', 'countryName', 'policeNumber', 'ambulanceNumber',
+                                 'fireNumber', 'touristPoliceNumber', 'spcSupportPhone',
+                                 'verificationSource', 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'countryCode', 'countryName', 'policeNumber', 'ambulanceNumber',
+                                 'fireNumber', 'touristPoliceNumber', 'spcSupportPhone',
+                                 'verificationSource', 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().countryCode == countryCode &&
+                               incoming().updatedBy == request.auth.uid &&
+                               incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow delete: if hasSupportRole() && isValidCountryCode(countryCode);
+    }
+
+    match /travel_advisories/{advisoryId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if hasSupportRole() &&
+                               isValidId(advisoryId) &&
+                               incoming().keys().hasAll([
+                                 'advisoryId', 'countryCode', 'title', 'summary', 'severity',
+                                 'sourceLabel', 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'advisoryId', 'countryCode', 'title', 'summary', 'severity',
+                                 'sourceLabel', 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().advisoryId == advisoryId &&
+                               isValidCountryCode(incoming().countryCode) &&
+                               incoming().severity in ['info', 'caution', 'high_alert'] &&
+                               incoming().updatedBy == request.auth.uid &&
+                               incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow delete: if hasSupportRole() && isValidId(advisoryId);
+    }
+
+    match /group_itineraries/{itineraryId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if hasSupportRole() &&
+                               isValidId(itineraryId) &&
+                               incoming().keys().hasAll([
+                                 'itineraryId', 'countryCode', 'title', 'meetingPointName',
+                                 'meetingAddress', 'scheduleTime', 'notes', 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'itineraryId', 'countryCode', 'title', 'meetingPointName',
+                                 'meetingAddress', 'scheduleTime', 'notes', 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().itineraryId == itineraryId &&
+                               isValidCountryCode(incoming().countryCode) &&
+                               incoming().updatedBy == request.auth.uid &&
+                               incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow delete: if hasSupportRole() && isValidId(itineraryId);
+    }
+
+    // --- EXISTING COLLECTION: /community_channels/{channelId}/messages/{messageId} ---
 
     match /community_channels/{channelId}/messages/{messageId} {
       allow get: if isSignedIn() &&

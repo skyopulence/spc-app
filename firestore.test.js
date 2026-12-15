@@ -477,3 +477,264 @@ test("Community messages: signed-in members can post and read with channelScope 
       .delete()
   );
 });
+
+// --- 7. SKY TRAVEL GUARDIAN: TIME-LIMITED LOCATION SHARING, EXPIRATION & PRIVACY ---
+
+test("Guardian location_shares: opt-in share works for approved contact until expiry; expired, revoked, stranger, public list, and admin surveillance denied", async () => {
+  const SUPPORT_UID = "support_staff_777";
+  const STRANGER_UID = "stranger_999";
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID).firestore();
+  const supportDb = testEnv.authenticatedContext(SUPPORT_UID).firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("support_roles").doc(SUPPORT_UID).set({
+      userId: SUPPORT_UID,
+      role: "support_agent",
+      active: true,
+      grantedAt: new Date(Date.now() - 60000),
+    });
+  });
+
+  const now = Date.now();
+  const created = new Date(now - 5000);
+  const validExpires = new Date(now + 30 * 60 * 1000);
+  const excessiveExpires = new Date(now + 10 * 60 * 60 * 1000); // > 4h max
+
+  const baseShare = {
+    shareId: "share_01",
+    ownerUid: ALICE_UID,
+    ownerDisplayName: "Aarav Sharma",
+    approvedContactUids: [BOB_UID],
+    approvedContactNames: ["Bob Trusted"],
+    latitude: 16.0544,
+    longitude: 108.2022,
+    accuracyMeters: 12.5,
+    label: "Da Nang Beach Hotel",
+    active: true,
+    expiresAt: validExpires,
+    createdAt: created,
+    updatedAt: created,
+  };
+
+  // Reject > 4 hour sharing window
+  await assertFails(
+    aliceDb.collection("location_shares").doc("share_too_long").set({
+      ...baseShare,
+      shareId: "share_too_long",
+      expiresAt: excessiveExpires,
+    })
+  );
+
+  // Valid opt-in location share creation by owner
+  await assertSucceeds(aliceDb.collection("location_shares").doc("share_01").set(baseShare));
+
+  // Approved contact Bob can read active, unexpired share
+  await assertSucceeds(bobDb.collection("location_shares").doc("share_01").get());
+
+  // Stranger CANNOT read or list
+  await assertFails(strangerDb.collection("location_shares").doc("share_01").get());
+  await assertFails(strangerDb.collection("location_shares").get());
+
+  // Even authorized support staff CANNOT read unrestricted user location shares (anti-surveillance)
+  await assertFails(supportDb.collection("location_shares").doc("share_01").get());
+
+  // Owner immediately revokes sharing (active = false) -> Bob immediately loses access
+  await assertSucceeds(
+    aliceDb.collection("location_shares").doc("share_01").update({
+      active: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(bobDb.collection("location_shares").doc("share_01").get());
+
+  // Expired location share is automatically denied to approved contact Bob
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("location_shares").doc("share_expired").set({
+      ...baseShare,
+      shareId: "share_expired",
+      active: true,
+      createdAt: new Date(now - 7200 * 1000),
+      updatedAt: new Date(now - 7200 * 1000),
+      expiresAt: new Date(now - 60 * 1000),
+    });
+  });
+  await assertFails(bobDb.collection("location_shares").doc("share_expired").get());
+  // Owner can still see & delete their own expired record
+  await assertSucceeds(aliceDb.collection("location_shares").doc("share_expired").get());
+});
+
+// --- 8. SKY TRAVEL GUARDIAN: SOS INTEGRITY, CONSENT, AUDIT LOGS & ADMIN AUTHORIZATION ---
+
+test("Guardian SOS, immutable audit logs, moderation, and strict support role authorization", async () => {
+  const SUPPORT_UID = "support_staff_777";
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const supportDb = testEnv.authenticatedContext(SUPPORT_UID).firestore();
+  const ts = new Date(Date.now() - 2000);
+
+  // Non-admin CANNOT self-grant support_roles
+  await assertFails(
+    aliceDb.collection("support_roles").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      role: "super_admin",
+      active: true,
+      grantedAt: ts,
+    })
+  );
+
+  // Seed legitimate server-managed support role
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("support_roles").doc(SUPPORT_UID).set({
+      userId: SUPPORT_UID,
+      role: "support_agent",
+      active: true,
+      grantedAt: ts,
+    });
+  });
+
+  // Owner updates consent settings (location sharing off by default)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("guardian_consent").doc("settings").set({
+      locationSharingConsent: false,
+      sosLocationConsent: true,
+      ageVerifiedAdult: true,
+      minorSafetyRestricted: false,
+      preferredCountryCode: "VN",
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("guardian_consent").doc("settings").get()
+  );
+
+  // Owner logs SOS with honest status (cannot falsely set acknowledged_by_support on create)
+  const sosBase = {
+    alertId: "sos_01",
+    userId: ALICE_UID,
+    membershipId: "SPC-2026-0042",
+    countryCode: "VN",
+    emergencyType: "medical",
+    note: "Need clinic directions near hotel",
+    latitude: 16.0544,
+    longitude: 108.2022,
+    accuracyMeters: 18.0,
+    locationIncluded: true,
+    deliveryStatus: "logged_cloud",
+    trustedContactsNotifiedCount: 1,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("sos_alerts").doc("sos_bad").set({
+      ...sosBase,
+      alertId: "sos_bad",
+      deliveryStatus: "acknowledged_by_support",
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("sos_alerts").doc("sos_01").set(sosBase)
+  );
+  // Authorized support can acknowledge SOS; Bob cannot read or tamper
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("sos_alerts").doc("sos_01").get());
+  await assertSucceeds(
+    supportDb.collection("users").doc(ALICE_UID).collection("sos_alerts").doc("sos_01").update({
+      deliveryStatus: "acknowledged_by_support",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Immutable append-only audit log
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("audit_logs").doc("log_01").set({
+      logId: "log_01",
+      userId: ALICE_UID,
+      actionType: "sos_triggered",
+      summary: "Member initiated SOS assistance screen",
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("audit_logs").doc("log_01").update({
+      summary: "Tampered",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("audit_logs").doc("log_01").delete()
+  );
+
+  // Verified emergency directory & official advisories: non-admin write DENIED; support write SUCCEEDS
+  const verifiedEmergency = {
+    countryCode: "VN",
+    countryName: "Vietnam",
+    policeNumber: "113",
+    ambulanceNumber: "115",
+    fireNumber: "114",
+    touristPoliceNumber: "1800-599-920",
+    spcSupportPhone: "+91-1800-572-0000",
+    verificationSource: "Vietnam Ministry of Public Security / SPC Verified",
+    updatedBy: ALICE_UID,
+    updatedAt: ts,
+  };
+  await assertFails(aliceDb.collection("verified_emergencies").doc("VN").set(verifiedEmergency));
+  await assertSucceeds(
+    supportDb.collection("verified_emergencies").doc("VN").set({
+      ...verifiedEmergency,
+      updatedBy: SUPPORT_UID,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("verified_emergencies").doc("VN").get());
+
+  // Country travel community rejects spoofing verified_support role & forbids GPS keys
+  await assertFails(
+    aliceDb.collection("guardian_communities").doc("VN").collection("posts").doc("p_spoof").set({
+      postId: "p_spoof",
+      countryCode: "VN",
+      countryScope: "country:VN",
+      category: "safety_update",
+      senderId: ALICE_UID,
+      senderName: "Aarav",
+      senderRole: "verified_support",
+      sourceLanguageCode: "en",
+      sourceLanguageName: "English",
+      originalText: "Fake support alert",
+      ageAppropriateOnly: true,
+      moderationStatus: "approved",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("guardian_communities").doc("VN").collection("posts").doc("p_ok").set({
+      postId: "p_ok",
+      countryCode: "VN",
+      countryScope: "country:VN",
+      category: "travel_info",
+      senderId: ALICE_UID,
+      senderName: "Aarav",
+      senderRole: "member",
+      sourceLanguageCode: "en",
+      sourceLanguageName: "English",
+      originalText: "Shuttle bus departs Da Nang hotel lobby at 08:30.",
+      ageAppropriateOnly: true,
+      moderationStatus: "approved",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  // Authorized support can moderate post; Bob cannot
+  await assertFails(
+    bobDb.collection("guardian_communities").doc("VN").collection("posts").doc("p_ok").update({
+      moderationStatus: "removed",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    supportDb.collection("guardian_communities").doc("VN").collection("posts").doc("p_ok").update({
+      moderationStatus: "flagged",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+

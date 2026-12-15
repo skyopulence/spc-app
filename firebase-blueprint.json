@@ -5,206 +5,67 @@
       "description": "Authenticated SKY Prosperity Club member profile synchronized with skyprosperityclub.com, storing authoritative membership ID, digital membership card details, country, native language, and academy progress.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the member"
-        },
-        "membershipId": {
-          "type": "string",
-          "description": "Authoritative SPC membership ID from skyprosperityclub.com, or UNLINKED prior to verification"
-        },
-        "membershipStatus": {
-          "type": "string",
-          "description": "Membership standing synchronized from skyprosperityclub.com",
-          "enum": ["unlinked", "active", "lifetime", "pending"]
-        },
-        "cardNumber": {
-          "type": "string",
-          "description": "Masked or formatted SPC digital membership card number"
-        },
-        "cardValidThru": {
-          "type": "string",
-          "description": "Validity label on the SPC digital membership card (e.g., LIFETIME or MM/YYYY)"
-        },
-        "accountSource": {
-          "type": "string",
-          "description": "Origin of the synchronized account binding",
-          "enum": ["website_synced", "google_linked", "app_registered", "pending_link"]
-        },
-        "membershipVerified": {
-          "type": "boolean",
-          "description": "True when membershipId has been verified with skyprosperityclub.com and claimed in membership_index"
-        },
-        "displayName": {
-          "type": "string",
-          "description": "Member public display name"
-        },
-        "countryCode": {
-          "type": "string",
-          "description": "ISO 3166-1 alpha-2 country code"
-        },
-        "countryName": {
-          "type": "string",
-          "description": "Display name of the member's country"
-        },
-        "countryFlag": {
-          "type": "string",
-          "description": "Flag emoji for the member's country"
-        },
-        "nativeLanguageCode": {
-          "type": "string",
-          "description": "BCP-47 language tag (e.g., en, hi, vi, ar, es, ja)"
-        },
-        "nativeLanguageName": {
-          "type": "string",
-          "description": "Display name of the selected native language"
-        },
-        "interestTrack": {
-          "type": "string",
-          "description": "Primary club interest pillar",
-          "enum": ["hospitality", "academy", "leadership", "wellness"]
-        },
-        "membershipTier": {
-          "type": "string",
-          "description": "Current SPC club progression tier",
-          "enum": ["explorer", "ambassador", "visionary"]
-        },
-        "totalXp": {
-          "type": "integer",
-          "description": "Total training XP earned from completed lessons and quizzes"
-        },
-        "completedModulesCount": {
-          "type": "integer",
-          "description": "Number of academy modules completed"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was created"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was last updated"
-        }
+        "userId": { "type": "string" },
+        "membershipId": { "type": "string" },
+        "membershipStatus": { "type": "string", "enum": ["unlinked", "active", "lifetime", "pending"] },
+        "cardNumber": { "type": "string" },
+        "cardValidThru": { "type": "string" },
+        "accountSource": { "type": "string", "enum": ["website_synced", "google_linked", "app_registered", "pending_link"] },
+        "membershipVerified": { "type": "boolean" },
+        "displayName": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "countryName": { "type": "string" },
+        "countryFlag": { "type": "string" },
+        "nativeLanguageCode": { "type": "string" },
+        "nativeLanguageName": { "type": "string" },
+        "interestTrack": { "type": "string", "enum": ["hospitality", "academy", "leadership", "wellness"] },
+        "membershipTier": { "type": "string", "enum": ["explorer", "ambassador", "visionary"] },
+        "totalXp": { "type": "integer" },
+        "completedModulesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "userId",
-        "membershipId",
-        "membershipStatus",
-        "cardNumber",
-        "cardValidThru",
-        "accountSource",
-        "membershipVerified",
-        "displayName",
-        "countryCode",
-        "countryName",
-        "countryFlag",
-        "nativeLanguageCode",
-        "nativeLanguageName",
-        "interestTrack",
-        "membershipTier",
-        "totalXp",
-        "completedModulesCount",
-        "createdAt",
-        "updatedAt"
+        "userId", "membershipId", "membershipStatus", "cardNumber", "cardValidThru",
+        "accountSource", "membershipVerified", "displayName", "countryCode",
+        "countryName", "countryFlag", "nativeLanguageCode", "nativeLanguageName",
+        "interestTrack", "membershipTier", "totalXp", "completedModulesCount",
+        "createdAt", "updatedAt"
       ]
     },
     "MembershipIndex": {
       "title": "MembershipIndex",
-      "description": "Immutable 1-to-1 uniqueness lock mapping an authoritative SPC membershipId to a single Firebase Auth UID to prevent duplicate membership accounts.",
+      "description": "Immutable 1-to-1 uniqueness lock mapping an authoritative SPC membershipId to a single Firebase Auth UID.",
       "type": "object",
       "properties": {
-        "membershipId": {
-          "type": "string",
-          "description": "Authoritative SPC membership ID (matches document ID)"
-        },
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID that owns this membership ID"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) when the lock was created"
-        }
+        "membershipId": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "membershipId",
-        "userId",
-        "createdAt"
-      ]
+      "required": ["membershipId", "userId", "createdAt"]
     },
     "TravelBooking": {
       "title": "TravelBooking",
       "description": "Member travel itinerary and reward-trip booking synchronized from skyprosperityclub.com.",
       "type": "object",
       "properties": {
-        "bookingId": {
-          "type": "string",
-          "description": "Unique booking identifier matching the document ID"
-        },
-        "membershipId": {
-          "type": "string",
-          "description": "Authoritative SPC membership ID associated with the booking"
-        },
-        "bookingCode": {
-          "type": "string",
-          "description": "Human-readable booking confirmation code"
-        },
-        "destination": {
-          "type": "string",
-          "description": "Trip destination city and country"
-        },
-        "resortName": {
-          "type": "string",
-          "description": "Partner resort or hotel name"
-        },
-        "checkInDate": {
-          "type": "string",
-          "description": "ISO check-in date (YYYY-MM-DD)"
-        },
-        "checkOutDate": {
-          "type": "string",
-          "description": "ISO check-out date (YYYY-MM-DD)"
-        },
-        "status": {
-          "type": "string",
-          "description": "Booking lifecycle status",
-          "enum": ["confirmed", "pending", "quoted", "completed", "cancelled"]
-        },
-        "guestCount": {
-          "type": "integer",
-          "description": "Number of guests covered by the booking"
-        },
-        "itineraryNotes": {
-          "type": "string",
-          "description": "Supplier confirmation details or travel notes"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp())"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp())"
-        }
+        "bookingId": { "type": "string" },
+        "membershipId": { "type": "string" },
+        "bookingCode": { "type": "string" },
+        "destination": { "type": "string" },
+        "resortName": { "type": "string" },
+        "checkInDate": { "type": "string" },
+        "checkOutDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["confirmed", "pending", "quoted", "completed", "cancelled"] },
+        "guestCount": { "type": "integer" },
+        "itineraryNotes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "bookingId",
-        "membershipId",
-        "bookingCode",
-        "destination",
-        "resortName",
-        "checkInDate",
-        "checkOutDate",
-        "status",
-        "guestCount",
-        "itineraryNotes",
-        "createdAt",
-        "updatedAt"
+        "bookingId", "membershipId", "bookingCode", "destination", "resortName",
+        "checkInDate", "checkOutDate", "status", "guestCount", "itineraryNotes",
+        "createdAt", "updatedAt"
       ]
     },
     "TrainingProgress": {
@@ -212,155 +73,361 @@
       "description": "Per-module audio listening and interactive quiz completion progress for a member.",
       "type": "object",
       "properties": {
-        "moduleId": {
-          "type": "string",
-          "description": "Unique identifier of the SPC Business Academy module"
-        },
-        "completed": {
-          "type": "boolean",
-          "description": "Whether the member passed the module quiz"
-        },
-        "audioProgressPercent": {
-          "type": "integer",
-          "description": "Percentage (0-100) of the audio lesson listened to in native language"
-        },
-        "bestQuizScore": {
-          "type": "integer",
-          "description": "Highest quiz score percentage (0-100) achieved"
-        },
-        "quizAttempts": {
-          "type": "integer",
-          "description": "Total number of quiz attempts"
-        },
-        "lastLanguageCode": {
-          "type": "string",
-          "description": "BCP-47 language tag used during the most recent study session"
-        },
-        "xpEarned": {
-          "type": "integer",
-          "description": "XP awarded for this module"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp())"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp())"
-        }
+        "moduleId": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "audioProgressPercent": { "type": "integer" },
+        "bestQuizScore": { "type": "integer" },
+        "quizAttempts": { "type": "integer" },
+        "lastLanguageCode": { "type": "string" },
+        "xpEarned": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "moduleId",
-        "completed",
-        "audioProgressPercent",
-        "bestQuizScore",
-        "quizAttempts",
-        "lastLanguageCode",
-        "xpEarned",
-        "createdAt",
-        "updatedAt"
+        "moduleId", "completed", "audioProgressPercent", "bestQuizScore",
+        "quizAttempts", "lastLanguageCode", "xpEarned", "createdAt", "updatedAt"
       ]
     },
     "CommunityMessage": {
       "title": "CommunityMessage",
-      "description": "Global community chat message authored in the sender's native language and dynamically translated for each reader.",
+      "description": "Global community chat message authored in the sender's native language.",
       "type": "object",
       "properties": {
-        "channelId": {
-          "type": "string",
-          "description": "Channel identifier (global_lounge, hospitality_travel, business_academy, wellness_retreats)",
-          "enum": ["global_lounge", "hospitality_travel", "business_academy", "wellness_retreats"]
-        },
-        "channelScope": {
-          "type": "string",
-          "description": "Denormalized scope token 'club:<channelId>' for zero-trust list query enforcement"
-        },
-        "senderId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the message author"
-        },
-        "senderName": {
-          "type": "string",
-          "description": "Public display name of the author"
-        },
-        "senderCountry": {
-          "type": "string",
-          "description": "Country name of the author"
-        },
-        "senderCountryFlag": {
-          "type": "string",
-          "description": "Country flag emoji of the author"
-        },
-        "sourceLanguageCode": {
-          "type": "string",
-          "description": "BCP-47 language code of the original message"
-        },
-        "sourceLanguageName": {
-          "type": "string",
-          "description": "Display name of the original message language"
-        },
-        "originalText": {
-          "type": "string",
-          "description": "Message body written in the author's native language"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp())"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp())"
-        }
+        "channelId": { "type": "string", "enum": ["global_lounge", "hospitality_travel", "business_academy", "wellness_retreats"] },
+        "channelScope": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderCountry": { "type": "string" },
+        "senderCountryFlag": { "type": "string" },
+        "sourceLanguageCode": { "type": "string" },
+        "sourceLanguageName": { "type": "string" },
+        "originalText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "channelId",
-        "channelScope",
-        "senderId",
-        "senderName",
-        "senderCountry",
-        "senderCountryFlag",
-        "sourceLanguageCode",
-        "sourceLanguageName",
-        "originalText",
-        "createdAt",
-        "updatedAt"
+        "channelId", "channelScope", "senderId", "senderName", "senderCountry",
+        "senderCountryFlag", "sourceLanguageCode", "sourceLanguageName",
+        "originalText", "createdAt", "updatedAt"
+      ]
+    },
+    "SupportRole": {
+      "title": "SupportRole",
+      "description": "Server-managed authorization record granting authorized SPC support personnel access to verified directories, advisories, itineraries, support tickets, and moderation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["support_agent", "safety_moderator", "super_admin"] },
+        "active": { "type": "boolean" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "active", "grantedAt"]
+    },
+    "TrustedContact": {
+      "title": "TrustedContact",
+      "description": "Individually approved trusted emergency and optional time-limited location-sharing contact owned by a tourist.",
+      "type": "object",
+      "properties": {
+        "contactId": { "type": "string" },
+        "name": { "type": "string" },
+        "relationship": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "contactUid": { "type": "string" },
+        "approvedForLocation": { "type": "boolean" },
+        "approvedForSos": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "contactId", "name", "relationship", "phoneNumber", "email",
+        "contactUid", "approvedForLocation", "approvedForSos", "createdAt", "updatedAt"
+      ]
+    },
+    "GuardianConsentSettings": {
+      "title": "GuardianConsentSettings",
+      "description": "Explicit privacy, consent, and age-appropriate safety preferences for SKY Travel Guardian. Location sharing defaults to disabled.",
+      "type": "object",
+      "properties": {
+        "locationSharingConsent": { "type": "boolean" },
+        "sosLocationConsent": { "type": "boolean" },
+        "ageVerifiedAdult": { "type": "boolean" },
+        "minorSafetyRestricted": { "type": "boolean" },
+        "preferredCountryCode": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "locationSharingConsent", "sosLocationConsent", "ageVerifiedAdult",
+        "minorSafetyRestricted", "preferredCountryCode", "updatedAt"
+      ]
+    },
+    "LocationShareSession": {
+      "title": "LocationShareSession",
+      "description": "Opt-in, time-limited, immediately revocable location sharing session accessible strictly by owner and individually approved trusted contacts until automatic expiration.",
+      "type": "object",
+      "properties": {
+        "shareId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerDisplayName": { "type": "string" },
+        "approvedContactUids": { "type": "array", "items": { "type": "string" } },
+        "approvedContactNames": { "type": "array", "items": { "type": "string" } },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "label": { "type": "string" },
+        "active": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "shareId", "ownerUid", "ownerDisplayName", "approvedContactUids",
+        "approvedContactNames", "latitude", "longitude", "accuracyMeters",
+        "label", "active", "expiresAt", "createdAt", "updatedAt"
+      ]
+    },
+    "SosAlertRecord": {
+      "title": "SosAlertRecord",
+      "description": "Tourist emergency assistance log with accurate delivery status (never falsely claiming dispatch).",
+      "type": "object",
+      "properties": {
+        "alertId": { "type": "string" },
+        "userId": { "type": "string" },
+        "membershipId": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "emergencyType": { "type": "string", "enum": ["medical", "police", "fire", "travel_support", "general"] },
+        "note": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "locationIncluded": { "type": "boolean" },
+        "deliveryStatus": { "type": "string", "enum": ["logged_cloud", "sms_prepared", "failed_offline", "acknowledged_by_support"] },
+        "trustedContactsNotifiedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "alertId", "userId", "membershipId", "countryCode", "emergencyType",
+        "note", "latitude", "longitude", "accuracyMeters", "locationIncluded",
+        "deliveryStatus", "trustedContactsNotifiedCount", "createdAt", "updatedAt"
+      ]
+    },
+    "GuardianAuditLog": {
+      "title": "GuardianAuditLog",
+      "description": "Immutable append-only audit trail recording consent changes, location sharing activation/revocation, SOS actions, and safety moderation events.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string" },
+        "userId": { "type": "string" },
+        "actionType": {
+          "type": "string",
+          "enum": ["consent_updated", "location_share_started", "location_share_revoked", "sos_triggered", "user_blocked", "post_reported", "admin_action"]
+        },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "userId", "actionType", "summary", "createdAt"]
+    },
+    "GuardianCommunityPost": {
+      "title": "GuardianCommunityPost",
+      "description": "Moderated country-wise tourist community announcement or assistance post without precise user GPS coordinates.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "countryScope": { "type": "string" },
+        "category": { "type": "string", "enum": ["travel_info", "itinerary_announcement", "safety_update", "assistance"] },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["member", "verified_support"] },
+        "sourceLanguageCode": { "type": "string" },
+        "sourceLanguageName": { "type": "string" },
+        "originalText": { "type": "string" },
+        "ageAppropriateOnly": { "type": "boolean" },
+        "moderationStatus": { "type": "string", "enum": ["approved", "flagged", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "postId", "countryCode", "countryScope", "category", "senderId",
+        "senderName", "senderRole", "sourceLanguageCode", "sourceLanguageName",
+        "originalText", "ageAppropriateOnly", "moderationStatus", "createdAt", "updatedAt"
+      ]
+    },
+    "ModerationReport": {
+      "title": "ModerationReport",
+      "description": "Community safety report reviewed exclusively by authorized SPC support personnel.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string" },
+        "reporterUid": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["post", "user"] },
+        "targetId": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "reason": { "type": "string", "enum": ["harassment", "spam", "minor_safety", "misinformation", "privacy_violation"] },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reportId", "reporterUid", "targetType", "targetId", "countryCode",
+        "reason", "details", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "SupportRequestTicket": {
+      "title": "SupportRequestTicket",
+      "description": "Member travel safety or itinerary support ticket managed by authorized SPC support personnel.",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string" },
+        "requesterUid": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "membershipId": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "subject": { "type": "string" },
+        "details": { "type": "string" },
+        "priority": { "type": "string", "enum": ["normal", "urgent"] },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "supportNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ticketId", "requesterUid", "requesterName", "membershipId", "countryCode",
+        "subject", "details", "priority", "status", "supportNote", "createdAt", "updatedAt"
+      ]
+    },
+    "VerifiedEmergencyDirectoryEntry": {
+      "title": "VerifiedEmergencyDirectoryEntry",
+      "description": "Authorized-support-managed verified country emergency numbers and SPC tourist support contacts.",
+      "type": "object",
+      "properties": {
+        "countryCode": { "type": "string" },
+        "countryName": { "type": "string" },
+        "policeNumber": { "type": "string" },
+        "ambulanceNumber": { "type": "string" },
+        "fireNumber": { "type": "string" },
+        "touristPoliceNumber": { "type": "string" },
+        "spcSupportPhone": { "type": "string" },
+        "verificationSource": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "countryCode", "countryName", "policeNumber", "ambulanceNumber",
+        "fireNumber", "touristPoliceNumber", "spcSupportPhone",
+        "verificationSource", "updatedBy", "updatedAt"
+      ]
+    },
+    "OfficialTravelAdvisory": {
+      "title": "OfficialTravelAdvisory",
+      "description": "Verified official travel advisory published by authorized SPC support personnel, clearly distinguished from AI suggestions.",
+      "type": "object",
+      "properties": {
+        "advisoryId": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "severity": { "type": "string", "enum": ["info", "caution", "high_alert"] },
+        "sourceLabel": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "advisoryId", "countryCode", "title", "summary", "severity",
+        "sourceLabel", "updatedBy", "updatedAt"
+      ]
+    },
+    "GroupItineraryRecord": {
+      "title": "GroupItineraryRecord",
+      "description": "Authorized-support-managed group tour itinerary announcement and meeting point.",
+      "type": "object",
+      "properties": {
+        "itineraryId": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "title": { "type": "string" },
+        "meetingPointName": { "type": "string" },
+        "meetingAddress": { "type": "string" },
+        "scheduleTime": { "type": "string" },
+        "notes": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "itineraryId", "countryCode", "title", "meetingPointName",
+        "meetingAddress", "scheduleTime", "notes", "updatedBy", "updatedAt"
       ]
     }
   },
   "firestore": {
     "/users/{userId}": {
-      "schema": {
-        "$ref": "#/entities/MemberProfile"
-      },
-      "description": "Private member profile, authoritative SPC membership card, and language/country preferences owned exclusively by userId."
+      "schema": { "$ref": "#/entities/MemberProfile" },
+      "description": "Private member profile, authoritative SPC membership card, and language/country preferences."
     },
     "/membership_index/{membershipId}": {
-      "schema": {
-        "$ref": "#/entities/MembershipIndex"
-      },
-      "description": "Immutable uniqueness index enforcing 1-to-1 binding between an authoritative SPC membershipId and a Firebase Auth UID."
+      "schema": { "$ref": "#/entities/MembershipIndex" },
+      "description": "Immutable uniqueness index enforcing 1-to-1 binding between SPC membershipId and Firebase Auth UID."
     },
     "/users/{userId}/travel_bookings/{bookingId}": {
-      "schema": {
-        "$ref": "#/entities/TravelBooking"
-      },
-      "description": "Member-scoped travel bookings and reward-trip itineraries synchronized from skyprosperityclub.com."
+      "schema": { "$ref": "#/entities/TravelBooking" },
+      "description": "Member-scoped travel bookings and itineraries synchronized from skyprosperityclub.com."
     },
     "/users/{userId}/training_progress/{moduleId}": {
-      "schema": {
-        "$ref": "#/entities/TrainingProgress"
-      },
+      "schema": { "$ref": "#/entities/TrainingProgress" },
       "description": "Member-scoped Business Academy lesson audio and quiz completion records."
     },
     "/community_channels/{channelId}/messages/{messageId}": {
-      "schema": {
-        "$ref": "#/entities/CommunityMessage"
-      },
+      "schema": { "$ref": "#/entities/CommunityMessage" },
       "description": "Real-time global community discussion messages across SPC topic channels."
+    },
+    "/support_roles/{uid}": {
+      "schema": { "$ref": "#/entities/SupportRole" },
+      "description": "Server-managed support personnel authorization registry (client write forbidden)."
+    },
+    "/users/{userId}/trusted_contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/TrustedContact" },
+      "description": "Individually approved trusted emergency and location-sharing contacts owned by userId."
+    },
+    "/users/{userId}/guardian_consent/settings": {
+      "schema": { "$ref": "#/entities/GuardianConsentSettings" },
+      "description": "User privacy consent and minor safety configuration for SKY Travel Guardian."
+    },
+    "/location_shares/{shareId}": {
+      "schema": { "$ref": "#/entities/LocationShareSession" },
+      "description": "Opt-in, time-limited, immediately revocable location sharing session with automatic rule-enforced expiry."
+    },
+    "/users/{userId}/sos_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SosAlertRecord" },
+      "description": "Member emergency assistance logs with honest delivery status."
+    },
+    "/users/{userId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/GuardianAuditLog" },
+      "description": "Immutable append-only privacy, consent, and safety audit trail."
+    },
+    "/guardian_communities/{countryCode}/posts/{postId}": {
+      "schema": { "$ref": "#/entities/GuardianCommunityPost" },
+      "description": "Moderated country-wise tourist community posts and group itinerary announcements."
+    },
+    "/moderation_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ModerationReport" },
+      "description": "Member-submitted community moderation reports handled by authorized support staff."
+    },
+    "/support_requests/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportRequestTicket" },
+      "description": "Tourist support requests scoped to requester and authorized SPC support personnel."
+    },
+    "/verified_emergencies/{countryCode}": {
+      "schema": { "$ref": "#/entities/VerifiedEmergencyDirectoryEntry" },
+      "description": "Verified country emergency numbers managed exclusively by authorized support personnel."
+    },
+    "/travel_advisories/{advisoryId}": {
+      "schema": { "$ref": "#/entities/OfficialTravelAdvisory" },
+      "description": "Verified official travel advisories managed exclusively by authorized support personnel."
+    },
+    "/group_itineraries/{itineraryId}": {
+      "schema": { "$ref": "#/entities/GroupItineraryRecord" },
+      "description": "Verified group itinerary schedules and meeting points managed exclusively by authorized support personnel."
     }
   }
 }

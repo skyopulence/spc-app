@@ -27,10 +27,13 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,10 +82,16 @@ import com.example.ui.components.LiveKeyValueCard
 import com.example.ui.components.LiveRecordItemCard
 import com.example.ui.components.LiveRecordsEmptyCard
 import com.example.ui.components.LiveRecordsFilterBar
+import com.example.guardian.GuardianSection
+import com.example.ui.guardian.SkyTravelGuardianScreen
 import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.CoralError
+import com.example.ui.theme.GuardianRoyalGold
+import com.example.ui.theme.GuardianRoyalNavy
 import com.example.ui.theme.ImperialNavy
 import com.example.ui.theme.MidnightObsidian
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.WarmGoldGlow
 import com.example.viewmodel.LessonTranslationState
 import kotlinx.coroutines.launch
 
@@ -93,6 +102,7 @@ private enum class WebsiteMemberTab(
     val unselectedIcon: ImageVector
 ) {
     DASHBOARD("website_dashboard", "Dashboard", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
+    GUARDIAN("website_guardian", "Guardian", Icons.Filled.Shield, Icons.Outlined.Shield),
     RECORDS("website_records", "Records", Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong),
     NETWORK("website_network", "Network", Icons.Filled.Groups, Icons.Outlined.Groups),
     ACADEMY("website_academy", "Academy", Icons.Filled.School, Icons.Outlined.School)
@@ -121,6 +131,7 @@ fun WebsiteMemberDashboardShell(
     }
 
     var activeTab by rememberSaveable { mutableStateOf(WebsiteMemberTab.DASHBOARD) }
+    var guardianInitialSection by rememberSaveable { mutableStateOf(GuardianSection.SOS) }
     var selectedRecordFilter by rememberSaveable { mutableStateOf("all") }
     var isRefreshing by remember { mutableStateOf(false) }
     var isLinkingGoogle by remember { mutableStateOf(false) }
@@ -288,6 +299,86 @@ fun WebsiteMemberDashboardShell(
                                         )
                                     }
 
+                                    // Integrated SKY Travel Guardian Quick-Launch Card
+                                    item {
+                                        Surface(
+                                            shape = RoundedCornerShape(22.dp),
+                                            color = GuardianRoyalNavy,
+                                            border = BorderStroke(1.5.dp, GuardianRoyalGold),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("dashboard_travel_guardian_card")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Shield,
+                                                        contentDescription = null,
+                                                        tint = GuardianRoyalGold
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Column {
+                                                        Text(
+                                                            text = "SKY Travel Guardian",
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = PureWhite
+                                                        )
+                                                        Text(
+                                                            text = "SOS • GPS & Maps • AI Voice Translator • Offline Safety Kit",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = WarmGoldGlow
+                                                        )
+                                                    }
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Button(
+                                                        onClick = {
+                                                            guardianInitialSection = GuardianSection.SOS
+                                                            activeTab = WebsiteMemberTab.GUARDIAN
+                                                        },
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = CoralError,
+                                                            contentColor = PureWhite
+                                                        ),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(48.dp)
+                                                            .testTag("dashboard_guardian_sos_button")
+                                                    ) {
+                                                        Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text("SOS Help", fontWeight = FontWeight.Bold)
+                                                    }
+                                                    Button(
+                                                        onClick = {
+                                                            guardianInitialSection = GuardianSection.GPS_MAPS
+                                                            activeTab = WebsiteMemberTab.GUARDIAN
+                                                        },
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = GuardianRoyalGold,
+                                                            contentColor = GuardianRoyalNavy
+                                                        ),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(48.dp)
+                                                            .testTag("dashboard_open_guardian_button")
+                                                    ) {
+                                                        Text("Open Guardian", fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     item {
                                         Text(
                                             text = "Live Account Overview",
@@ -444,6 +535,19 @@ fun WebsiteMemberDashboardShell(
                                         }
                                     }
                                 }
+                            }
+
+                            WebsiteMemberTab.GUARDIAN -> {
+                                SkyTravelGuardianScreen(
+                                    memberDisplayName = snapshot.member.displayName,
+                                    membershipId = snapshot.member.membershipId,
+                                    initialCountryCode = snapshot.member.countryCode,
+                                    activeLanguage = activeLanguage,
+                                    websiteIsAdmin = snapshot.isAdmin,
+                                    initialSection = guardianInitialSection,
+                                    onSpeakText = { text, langTag -> audioPlayer.speakSingleText(text, langTag) },
+                                    onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                )
                             }
 
                             WebsiteMemberTab.RECORDS -> {

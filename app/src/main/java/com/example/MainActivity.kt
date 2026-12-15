@@ -18,10 +18,12 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,10 +73,12 @@ import com.example.network.SpcMembershipSyncManager
 import com.example.ui.components.LanguagePickerSheet
 import com.example.ui.screens.AcademyScreen
 import com.example.ui.screens.AuthScreen
+import kotlinx.coroutines.launch
 import com.example.ui.screens.CommunityScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LessonPlayerScreen
 import com.example.ui.screens.OnboardingCountryScreen
+import com.example.ui.guardian.SkyTravelGuardianScreen
 import com.example.ui.screens.ProfileLanguageScreen
 import com.example.ui.screens.SkyCopilotIntroScreen
 import com.example.ui.screens.WebsiteMemberDashboardShell
@@ -128,6 +132,7 @@ private enum class SpcTab(
     val unselectedIcon: ImageVector
 ) {
     HOME("home", Icons.Filled.Home, Icons.Outlined.Home),
+    GUARDIAN("guardian", Icons.Filled.Shield, Icons.Outlined.Shield),
     COMMUNITY("community", Icons.Filled.Forum, Icons.Outlined.Forum),
     ACADEMY("academy", Icons.Filled.School, Icons.Outlined.School),
     PROFILE("profile", Icons.Filled.Badge, Icons.Outlined.Badge)
@@ -336,6 +341,7 @@ private fun AuthenticatedSpcApp(
                 } else {
                     fun tabLabel(tab: SpcTab): String = when (tab) {
                         SpcTab.HOME -> uiStrings.navHome
+                        SpcTab.GUARDIAN -> "Guardian"
                         SpcTab.COMMUNITY -> uiStrings.navCommunity
                         SpcTab.ACADEMY -> uiStrings.navAcademy
                         SpcTab.PROFILE -> uiStrings.navProfile
@@ -417,10 +423,20 @@ private fun AuthenticatedSpcApp(
                                             travelBookings = bookingsList,
                                             liveDashboard = liveDashboard,
                                             onOpenLanguagePicker = { showGlobalLanguageSheet = true },
+                                            onNavigateToGuardian = { activeTab = SpcTab.GUARDIAN },
                                             onNavigateToCommunity = { activeTab = SpcTab.COMMUNITY },
                                             onNavigateToAcademy = { activeTab = SpcTab.ACADEMY },
                                             onNavigateToPassport = { activeTab = SpcTab.PROFILE },
                                             onOpenModule = { openModuleId = it }
+                                        )
+                                        SpcTab.GUARDIAN -> SkyTravelGuardianScreen(
+                                            memberDisplayName = profile.displayName,
+                                            membershipId = profile.membershipId,
+                                            initialCountryCode = profile.countryCode,
+                                            activeLanguage = activeLanguage,
+                                            websiteIsAdmin = liveDashboard?.isAdmin == true,
+                                            onSpeakText = { text, langTag -> audioPlayer.speakSingleText(text, langTag) },
+                                            onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                                         )
                                         SpcTab.COMMUNITY -> CommunityScreen(
                                             currentUserId = currentUserId,
